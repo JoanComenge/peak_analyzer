@@ -203,6 +203,11 @@ def test_cli_fit_and_plot_output(tmp_path, capsys):
     assert exit_code == 0
     assert "Longitud d'ona del pic (mu): 480.0000" in captured.out
     assert "R²:" in captured.out
+    assert "Resum dels pics" in captured.out
+    assert any(
+        line.startswith("espectre.csv") and "480.0000" in line
+        for line in captured.out.splitlines()
+    )
 
     png_path = tmp_path / "plots" / "ajust.png"
     exit_code = main(
@@ -393,6 +398,59 @@ def test_cli_xlsx_all_samples_and_selection(tmp_path, capsys):
     assert exit_code == 0
     assert png_path.exists() and png_path.stat().st_size > 0
     assert "Gràfic desat a:" in captured.out
+
+
+def test_cli_summary_table_lists_each_sample(tmp_path, capsys):
+    x = np.linspace(200.0, 800.0, 121)
+    y1 = gaussian(x, y0=0.04, amplitude=0.75, mu=480.0, sigma=30.0)
+    y2 = gaussian(x, y0=0.03, amplitude=0.60, mu=520.0, sigma=25.0)
+    path = tmp_path / "espectres.xlsx"
+    _write_spectra_xlsx(
+        path,
+        [("primera", x[::-1], y1[::-1]), ("segona", x[::-1], y2[::-1])],
+    )
+
+    exit_code = main(["fit", str(path), "--no-plot"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    summary = captured.out.split("Resum dels pics", 1)[1]
+    row1 = next(line for line in summary.splitlines() if line.startswith("primera"))
+    row2 = next(line for line in summary.splitlines() if line.startswith("segona"))
+    assert "480.0000" in row1
+    assert "520.0000" in row2
+    assert "Pic (nm)" in summary and "Alçada" in summary and "R²" in summary
+
+    exit_code = main(["fit", str(path), "--no-plot", "--sample", "2"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    summary = captured.out.split("Resum dels pics", 1)[1]
+    assert "segona" in summary
+    assert "primera" not in summary
+
+
+def test_example_xlsx_all_samples_and_summary(capsys):
+    path = DATA_DIR / "cvt29_mpa-peg.xlsx"
+    spectra = read_spectra(path)
+    assert [spectrum.name for spectrum in spectra] == [
+        "100peg",
+        "80peg",
+        "50peg",
+        "0peg",
+        "100peg_conc_1:50",
+        "80peg_conc_1:50",
+        "50peg_conc_1:50",
+        "0peg_conc_1:50",
+        "AuNP29",
+    ]
+
+    exit_code = main(["fit", str(path), "--no-plot"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out.count("Resultat de l'ajust gaussià") == 9
+    summary = captured.out.split("Resum dels pics", 1)[1]
+    lines = summary.splitlines()
+    assert any(line.startswith("100peg") and "526.8293" in line for line in lines)
+    assert any(line.startswith("AuNP29") and "524.9693" in line for line in lines)
 
 
 def test_cli_sample_option_rejected_on_csv(tmp_path, capsys):

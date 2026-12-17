@@ -47,6 +47,21 @@ peak_analyzer fit espectres.xls --sample 2 --window 80
 python -m peak_analyzer fit espectre.csv
 ```
 
+### Taula resum
+
+Després del resultat detallat de cada mostra, el programa mostra una taula
+resum amb el valor del pic ajustat per a cada mostra (columna de l'Excel):
+
+```text
+Resum dels pics
+Mostra   Pic (nm)   Alçada    R²
+100peg    526.8293  1.633074  0.999941
+80peg     529.6743  1.891999  0.999925
+```
+
+Les columnes són el nom de la mostra, la longitud d'ona del pic (`mu`), l'alçada
+del pic (`y0 + A`) i el coeficient de determinació (`R²`).
+
 ### Opcions de `peak_analyzer fit`
 
 | Opció | Descripció |
@@ -207,7 +222,8 @@ peak_analyzer/
 │   └── cli.py          # interfície de línia d'ordres
 └── tests/
     ├── data/
-    │   └── espectre.xls  # fitxer XLS petit per a les proves
+    │   ├── espectre.xls           # fitxer XLS petit per a les proves
+    │   └── cvt29_mpa-peg.xlsx     # exemple real amb 9 mostres
     └── test_peak_analyzer.py      # proves automatitzades
 ```
 

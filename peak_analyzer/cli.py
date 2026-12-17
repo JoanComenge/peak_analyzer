@@ -105,6 +105,39 @@ def _print_result(result: FitResult) -> None:
     print(_format_result(result))
 
 
+def _format_summary(
+    results: list[tuple[Spectrum, FitResult]], default_name: str = "espectre"
+) -> str:
+    headers = ("Mostra", "Pic (nm)", "Alçada", "R²")
+    rows = [
+        (
+            spectrum.name if spectrum.name is not None else default_name,
+            f"{result.mu:.4f}",
+            f"{result.peak_height:.6f}",
+            f"{result.r_squared:.6f}",
+        )
+        for spectrum, result in results
+    ]
+    widths = [
+        max(len(str(value)) for value in column)
+        for column in zip(headers, *rows)
+    ]
+    header_line = (
+        f"{headers[0]:<{widths[0]}}  "
+        f"{headers[1]:>{widths[1]}}  "
+        f"{headers[2]:>{widths[2]}}  "
+        f"{headers[3]:>{widths[3]}}"
+    )
+    body_lines = [
+        f"{row[0]:<{widths[0]}}  "
+        f"{row[1]:>{widths[1]}}  "
+        f"{row[2]:>{widths[2]}}  "
+        f"{row[3]:>{widths[3]}}"
+        for row in rows
+    ]
+    return "\n".join(["Resum dels pics", header_line, *body_lines])
+
+
 def _available_samples(spectra: list[Spectrum]) -> str:
     return ", ".join(f"{index + 1}: {spectrum.name}" for index, spectrum in enumerate(spectra))
 
@@ -196,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
             blocks.append(block)
         if blocks:
             print("\n\n".join(blocks))
+            print()
+            print(_format_summary(results, default_name=args.spectrum.name))
 
         if not args.no_plot and results:
             try:
