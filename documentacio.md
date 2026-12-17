@@ -26,6 +26,13 @@ Si no es vol instal·lar el paquet, també es pot executar directament amb
 `python -m peak_analyzer` des de l'arrel del projecte (amb les dependències
 disponibles).
 
+## Exemple
+
+Resultat del gràfic combinat per a `tests/data/cvt29_mpa-peg.xlsx` (9 mostres),
+amb els pics trobats marcats:
+
+![Ajust gaussià de les 9 mostres de cvt29_mpa-peg.xlsx](docs/cvt29_mpa-peg.png)
+
 ## Origen
 
 Aquest projecte parteix del repositori independent
@@ -212,6 +219,8 @@ resta; el programa retorna un codi de sortida diferent de zero.
 peak_analyzer/
 ├── AGENTS.md
 ├── documentacio.md
+├── docs/
+│   └── cvt29_mpa-peg.png  # gràfic d'exemple amb els pics trobats
 ├── pyproject.toml
 ├── peak_analyzer/
 │   ├── __init__.py
