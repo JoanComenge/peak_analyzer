@@ -97,6 +97,10 @@ def test_fit_auto_ignores_second_peak():
     assert result.amplitude == pytest.approx(1.0, abs=0.02)
     assert result.sigma == pytest.approx(20.0, abs=1.0)
     assert result.r_squared > 0.9999
+    assert result.window_min is not None and result.window_max is not None
+    assert result.window_min < result.mu < result.window_max
+    assert result.window_min > 200.0
+    assert result.window_max < 500.0
 
 
 def test_fit_returns_fitted_peak_not_raw_max_with_noise():
@@ -239,6 +243,14 @@ def test_plot_fit_returns_figure(tmp_path):
 
     assert output.exists() and output.stat().st_size > 0
     assert fig.axes
+    assert result.window_min is not None and result.window_max is not None
+    fitted_line = next(
+        line for line in fig.axes[0].lines if line.get_label() == "Ajust gaussià"
+    )
+    fitted_x = fitted_line.get_xdata()
+    assert fitted_x.min() == pytest.approx(result.window_min)
+    assert fitted_x.max() == pytest.approx(result.window_max)
+    assert fitted_x.max() - fitted_x.min() < x.max() - x.min()
 
 
 def test_read_xlsx_multiple_samples(tmp_path):
@@ -481,3 +493,13 @@ def test_plot_fits_combined(tmp_path):
     assert fig.axes
     legend_texts = [text.get_text() for text in fig.axes[0].get_legend().get_texts()]
     assert legend_texts == ["mostra 1", "mostra 2"]
+    fitted_lines = [
+        line
+        for line in fig.axes[0].lines
+        if line.get_linestyle() == "--" and line.get_linewidth() == 2.0
+    ]
+    assert len(fitted_lines) == 2
+    for line, result in zip(fitted_lines, (r1, r2)):
+        fitted_x = line.get_xdata()
+        assert fitted_x.min() == pytest.approx(result.window_min)
+        assert fitted_x.max() == pytest.approx(result.window_max)

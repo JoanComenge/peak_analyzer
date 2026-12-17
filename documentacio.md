@@ -205,7 +205,9 @@ Resultat de l'ajust gaussià
 
 El gràfic mostra l'espectre experimental, la corba gaussiana ajustada (amb la
 seva línia base lineal) i un marcador al màxim de la funció ajustada amb la
-seva longitud d'ona i alçada.
+seva longitud d'ona i alçada. La corba ajustada es dibuixa només dins la
+finestra local utilitzada per a l'ajust al voltant del pic detectat, no sobre
+tot el rang de l'espectre.
 Amb diverses mostres es genera un **únic gràfic combinat**: cada mostra té un
 color propi, la corba experimental es dibuixa més fina i translúcida,
 l'ajust gaussià discontinu i més gruixut, i la llegenda identifica cada mostra.

@@ -29,7 +29,13 @@ def plot_fit(
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
 
-    grid = np.linspace(float(x.min()), float(x.max()), max(500, x.size * 2))
+    x_min, x_max = float(x.min()), float(x.max())
+    if result.window_min is not None and result.window_max is not None:
+        x_min = max(x_min, float(result.window_min))
+        x_max = min(x_max, float(result.window_max))
+    if x_max <= x_min:
+        x_min, x_max = float(x.min()), float(x.max())
+    grid = np.linspace(x_min, x_max, max(500, x.size * 2))
     fitted = gaussian(
         grid,
         result.y0,
@@ -99,7 +105,13 @@ def plot_fits(
         x = np.asarray(x, dtype=float)
         y = np.asarray(y, dtype=float)
         color = color_cycle[index % len(color_cycle)]
-        grid = np.linspace(float(x.min()), float(x.max()), max(500, x.size * 2))
+        x_min, x_max = float(x.min()), float(x.max())
+        if result.window_min is not None and result.window_max is not None:
+            x_min = max(x_min, float(result.window_min))
+            x_max = min(x_max, float(result.window_max))
+        if x_max <= x_min:
+            x_min, x_max = float(x.min()), float(x.max())
+        grid = np.linspace(x_min, x_max, max(500, x.size * 2))
         fitted = gaussian(
             grid,
             result.y0,

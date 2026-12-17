@@ -39,6 +39,8 @@ class FitResult:
     sigma: float
     r_squared: float
     baseline_slope: float = 0.0
+    window_min: float | None = None
+    window_max: float | None = None
 
     @property
     def peak_height(self) -> float:
@@ -193,6 +195,8 @@ def _fit_window(
         sigma=sigma,
         r_squared=r_squared,
         baseline_slope=slope,
+        window_min=float(xw.min()),
+        window_max=float(xw.max()),
     )
 
 
