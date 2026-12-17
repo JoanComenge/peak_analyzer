@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "peak_analyzer"
+version = "0.1.0"
+description = "Anàlisi d'espectres UV-visible mitjançant l'ajust d'un pic gaussià"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "openpyxl>=3.0",
+    "xlrd>=2.0",
+]
+
+[project.scripts]
+peak_analyzer = "peak_analyzer.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["peak_analyzer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
