@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import curve_fit
+from scipy.optimize import curve_fit, minimize_scalar
 from scipy.signal import find_peaks, peak_widths, savgol_filter
 
 # FWHM = 2 * sqrt(2 * ln 2) * sigma
@@ -43,9 +43,64 @@ class FitResult:
     window_max: float | None = None
 
     @property
+    def peak_x(self) -> float:
+        """Posició del màxim de la funció ajustada completa.
+
+        Quan la línia base té pendent, el màxim de la funció no coincideix amb
+        el centre ``mu`` de la gaussiana. Es maximitza la funció completa dins
+        la finestra d'ajust (o al voltant de ``mu`` si no hi ha finestra).
+        """
+        if self.baseline_slope == 0.0:
+            return self.mu
+        if self.window_min is not None and self.window_max is not None:
+            left, right = self.window_min, self.window_max
+        else:
+            half = 10.0 * abs(self.sigma)
+            left, right = self.mu - half, self.mu + half
+        if right <= left:
+            return self.mu
+
+        def negative_fit(x: float) -> float:
+            return -float(
+                gaussian(
+                    x,
+                    self.y0,
+                    self.amplitude,
+                    self.mu,
+                    self.sigma,
+                    slope=self.baseline_slope,
+                )
+            )
+
+        candidates = [self.mu, left, right]
+        try:
+            optimum = minimize_scalar(
+                negative_fit,
+                bounds=(left, right),
+                method="bounded",
+                options={"xatol": 1e-8},
+            )
+            if optimum.success and np.isfinite(optimum.x):
+                candidates.append(float(optimum.x))
+        except (ValueError, RuntimeError):
+            pass
+        best = max(candidates, key=lambda value: -negative_fit(value))
+        return float(best)
+
+    @property
     def peak_height(self) -> float:
-        """Alçada del màxim de la funció ajustada (y0 + amplitud)."""
-        return self.y0 + self.amplitude
+        """Alçada del màxim de la funció ajustada completa."""
+        position = self.peak_x
+        return float(
+            gaussian(
+                position,
+                self.y0,
+                self.amplitude,
+                self.mu,
+                self.sigma,
+                slope=self.baseline_slope,
+            )
+        )
 
     @property
     def fwhm(self) -> float:

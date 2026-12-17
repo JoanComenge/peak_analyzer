@@ -49,18 +49,18 @@ def plot_fit(
     ax.plot(x, y, color="#1f77b4", linewidth=1.4, label="Espectre experimental")
     ax.plot(grid, fitted, color="#d62728", linewidth=2.0, label="Ajust gaussià")
     ax.scatter(
-        [result.mu],
+        [result.peak_x],
         [result.peak_height],
         color="#d62728",
         edgecolor="black",
         zorder=5,
         s=55,
-        label=f"Pic ajustat (μ = {result.mu:.3f}, y = {result.peak_height:.4f})",
+        label=f"Pic ajustat (x = {result.peak_x:.3f}, y = {result.peak_height:.4f})",
     )
-    ax.axvline(result.mu, color="#d62728", linestyle="--", linewidth=0.8, alpha=0.6)
+    ax.axvline(result.peak_x, color="#d62728", linestyle="--", linewidth=0.8, alpha=0.6)
     ax.set_xlabel("Longitud d'ona")
     ax.set_ylabel("Absorbància")
-    ax.set_title(f"Pic ajustat: μ = {result.mu:.3f}  |  R² = {result.r_squared:.4f}")
+    ax.set_title(f"Pic ajustat: x = {result.peak_x:.3f}  |  R² = {result.r_squared:.4f}")
     ax.grid(True, linestyle=":", alpha=0.5)
     ax.legend(loc="best", fontsize=9)
     fig.tight_layout()
@@ -130,21 +130,21 @@ def plot_fits(
         ax.plot(x, y, color=color, linewidth=1.2, alpha=0.55, label=label)
         ax.plot(grid, fitted, color=color, linewidth=2.0, linestyle="--")
         ax.scatter(
-            [result.mu],
+            [result.peak_x],
             [result.peak_height],
             color=color,
             edgecolor="black",
             zorder=5,
             s=55,
         )
-        ax.axvline(result.mu, color=color, linestyle="--", linewidth=0.8, alpha=0.35)
+        ax.axvline(result.peak_x, color=color, linestyle="--", linewidth=0.8, alpha=0.35)
 
     ax.set_xlabel("Longitud d'ona")
     ax.set_ylabel("Absorbància")
     if len(series) == 1:
         result = series[0][3]
         ax.set_title(
-            f"Pic ajustat: μ = {result.mu:.3f}  |  R² = {result.r_squared:.4f}"
+            f"Pic ajustat: x = {result.peak_x:.3f}  |  R² = {result.r_squared:.4f}"
         )
     else:
         ax.set_title(f"Ajust gaussià de {len(series)} espectres")

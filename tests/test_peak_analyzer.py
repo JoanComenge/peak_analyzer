@@ -45,6 +45,7 @@ def test_fit_recovers_exact_gaussian():
     result = fit_gaussian_peak(x, y)
 
     assert result.mu == pytest.approx(500.0, abs=1e-3)
+    assert result.peak_x == pytest.approx(500.0, abs=1e-3)
     assert result.amplitude == pytest.approx(0.8, rel=1e-3)
     assert result.sigma == pytest.approx(35.0, rel=1e-3)
     assert result.y0 == pytest.approx(0.05, abs=1e-3)
@@ -83,6 +84,30 @@ def test_fit_recovers_linear_baseline():
     assert result.baseline_slope == pytest.approx(-6e-4, abs=1e-6)
     assert result.peak_height == pytest.approx(0.37, abs=1e-3)
     assert result.r_squared == pytest.approx(1.0, abs=1e-6)
+    assert result.peak_x < result.mu
+    assert result.peak_height > result.y0 + result.amplitude
+
+
+def test_peak_position_is_maximum_of_sloped_fit():
+    x = np.linspace(200.0, 800.0, 1201)
+    y = gaussian(x, y0=0.5, amplitude=1.0, mu=530.0, sigma=30.0, slope=-0.004)
+
+    result = fit_gaussian_peak(x, y)
+
+    assert result.mu == pytest.approx(530.0, abs=1e-3)
+    assert result.baseline_slope == pytest.approx(-0.004, abs=1e-5)
+    assert result.peak_x < result.mu
+    dense_x = np.linspace(result.window_min, result.window_max, 20001)
+    dense_y = gaussian(
+        dense_x,
+        result.y0,
+        result.amplitude,
+        result.mu,
+        result.sigma,
+        slope=result.baseline_slope,
+    )
+    assert result.peak_x == pytest.approx(float(dense_x[np.argmax(dense_y)]), abs=0.05)
+    assert result.peak_height == pytest.approx(float(np.max(dense_y)), abs=1e-4)
 
 
 def test_fit_auto_ignores_second_peak():
@@ -205,7 +230,8 @@ def test_cli_fit_and_plot_output(tmp_path, capsys):
     exit_code = main(["fit", str(csv_path), "--no-plot"])
     captured = capsys.readouterr()
     assert exit_code == 0
-    assert "Longitud d'ona del pic (mu): 480.0000" in captured.out
+    assert "Longitud d'ona del pic:      480.0000" in captured.out
+    assert "Centre gaussià (mu):         480.0000" in captured.out
     assert "R²:" in captured.out
     assert "Resum dels pics" in captured.out
     assert any(
@@ -251,6 +277,7 @@ def test_plot_fit_returns_figure(tmp_path):
     assert fitted_x.min() == pytest.approx(result.window_min)
     assert fitted_x.max() == pytest.approx(result.window_max)
     assert fitted_x.max() - fitted_x.min() < x.max() - x.min()
+    assert f"x = {result.peak_x:.3f}" in fig.axes[0].get_title()
 
 
 def test_read_xlsx_multiple_samples(tmp_path):
@@ -361,8 +388,8 @@ def test_cli_xlsx_all_samples_and_selection(tmp_path, capsys):
     assert "Mostra: primera" in captured.out
     assert "Mostra: segona" in captured.out
     assert captured.out.count("Resultat de l'ajust gaussià") == 2
-    assert "Longitud d'ona del pic (mu): 480.0000" in captured.out
-    assert "Longitud d'ona del pic (mu): 520.0000" in captured.out
+    assert "Longitud d'ona del pic:      480.0000" in captured.out
+    assert "Longitud d'ona del pic:      520.0000" in captured.out
     assert "Pendent de la base (b):" in captured.out
 
     exit_code = main(["fit", str(path), "--no-plot", "--sample", "2"])
@@ -461,8 +488,8 @@ def test_example_xlsx_all_samples_and_summary(capsys):
     assert captured.out.count("Resultat de l'ajust gaussià") == 9
     summary = captured.out.split("Resum dels pics", 1)[1]
     lines = summary.splitlines()
-    assert any(line.startswith("100peg") and "526.8293" in line for line in lines)
-    assert any(line.startswith("AuNP29") and "524.9693" in line for line in lines)
+    assert any(line.startswith("100peg") and "524.2321" in line for line in lines)
+    assert any(line.startswith("AuNP29") and "521.1103" in line for line in lines)
 
 
 def test_cli_sample_option_rejected_on_csv(tmp_path, capsys):

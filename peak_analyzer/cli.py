@@ -89,8 +89,9 @@ def _format_result(result: FitResult) -> str:
     return "\n".join(
         [
             "Resultat de l'ajust gaussià",
-            f"  Longitud d'ona del pic (mu): {result.mu:.4f}",
-            f"  Alçada del pic (y0 + A):     {result.peak_height:.6f}",
+            f"  Longitud d'ona del pic:      {result.peak_x:.4f}",
+            f"  Alçada del pic:              {result.peak_height:.6f}",
+            f"  Centre gaussià (mu):         {result.mu:.4f}",
             f"  Línia base al pic (y0):      {result.y0:.6f}",
             f"  Pendent de la base (b):      {result.baseline_slope:.6f}",
             f"  Amplitud (A):                {result.amplitude:.6f}",
@@ -112,7 +113,7 @@ def _format_summary(
     rows = [
         (
             spectrum.name if spectrum.name is not None else default_name,
-            f"{result.mu:.4f}",
+            f"{result.peak_x:.4f}",
             f"{result.peak_height:.6f}",
             f"{result.r_squared:.6f}",
         )

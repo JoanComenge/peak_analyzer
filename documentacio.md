@@ -62,12 +62,13 @@ resum amb el valor del pic ajustat per a cada mostra (columna de l'Excel):
 ```text
 Resum dels pics
 Mostra   Pic (nm)   Alçada    R²
-100peg    526.8293  1.633074  0.999941
-80peg     529.6743  1.891999  0.999925
+100peg    524.2321  1.637260  0.999941
+80peg     526.3288  1.899652  0.999925
 ```
 
-Les columnes són el nom de la mostra, la longitud d'ona del pic (`mu`), l'alçada
-del pic (`y0 + A`) i el coeficient de determinació (`R²`).
+Les columnes són el nom de la mostra, la posició del màxim de la funció
+ajustada completa, l'alçada d'aquest màxim i el coeficient de determinació
+(`R²`).
 
 ### Opcions de `peak_analyzer fit`
 
@@ -161,10 +162,13 @@ primera i la sisena.
    la finestra. Els valors inicials s'estimen a partir del màxim de la finestra,
    d'una recta de base ajustada a les dades del voltant del pic i de l'amplada
    del pic.
-4. **Resultat**: es calcula el màxim de la funció ajustada i la seva qualitat:
-   - `μ`: longitud d'ona del pic segons l'ajust.
-   - `y0 + A`: alçada del pic segons l'ajust.
-   - `y0`: valor de la línia base a la longitud d'ona del pic (`μ`).
+4. **Resultat**: es calcula el màxim de la funció ajustada completa (gaussiana
+   més línia base lineal) i la seva qualitat:
+   - `peak_x`: posició del màxim de la funció ajustada completa. Quan la línia
+     base té pendent, pot diferir lleugerament del centre `μ` de la gaussiana.
+   - `peak_height`: alçada del màxim de la funció ajustada completa.
+   - `μ`: centre de la gaussiana ajustada.
+   - `y0`: valor de la línia base a la longitud d'ona `μ`.
    - `b`: pendent de la línia base (canvi de la base per unitat de longitud d'ona).
    - `A`: amplitud del pic.
    - `σ`: desviació estàndard de la gaussiana.
@@ -178,28 +182,29 @@ per consola és:
 
 ```text
 Resultat de l'ajust gaussià
-  Longitud d'ona del pic (mu): 527.9019
-  Alçada del pic (y0 + A):     0.377218
-  Línia base al pic (y0):      0.187667
-  Pendent de la base (b):      -0.000714
-  Amplitud (A):                0.189551
-  Sigma:                       24.8874
-  FWHM:                        58.6055
-  R²:                          0.999947
+  Longitud d'ona del pic:      524.2321
+  Alçada del pic:              1.637260
+  Centre gaussià (mu):         526.8293
+  Línia base al pic (y0):      0.842189
+  Pendent de la base (b):      -0.003232
+  Amplitud (A):                0.790885
+  Sigma:                       25.1422
+  FWHM:                        59.2053
+  R²:                          0.999941
 ```
 
 Amb diverses mostres, s'imprimeix un bloc de resultat individual per cada
 mostra seleccionada, encapçalat amb el seu nom:
 
 ```text
-Mostra: 0PEG
+Mostra: 100peg
 Resultat de l'ajust gaussià
-  Longitud d'ona del pic (mu): 527.9019
+  Longitud d'ona del pic:      524.2321
   ...
 
-Mostra: 50PEG
+Mostra: 80peg
 Resultat de l'ajust gaussià
-  Longitud d'ona del pic (mu): 528.1944
+  Longitud d'ona del pic:      526.3288
   ...
 ```
 
@@ -247,7 +252,7 @@ from peak_analyzer import fit_gaussian_peak, read_spectrum
 
 x, y = read_spectrum("espectre.csv")
 result = fit_gaussian_peak(x, y, window=None)
-print(result.mu, result.peak_height, result.r_squared)
+print(result.peak_x, result.peak_height, result.r_squared)
 ```
 
 Amb tots els espectres d'un fitxer XLS/XLSX:
@@ -259,7 +264,7 @@ spectra = read_spectra("espectres.xlsx")
 for spectrum in spectra:
     x, y = spectrum.x, spectrum.y
     result = fit_gaussian_peak(x, y)
-    print(spectrum.name, result.mu, result.peak_height, result.r_squared)
+    print(spectrum.name, result.peak_x, result.peak_height, result.r_squared)
 ```
 
 `read_spectrum` també funciona amb XLS/XLSX i retorna el primer espectre del
