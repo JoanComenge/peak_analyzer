@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 from pathlib import Path
 
@@ -78,6 +79,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     fit_parser.add_argument(
+        "--csv",
+        type=Path,
+        default=None,
+        metavar="FITXER",
+        help=(
+            "Desa la taula resum dels pics (Mostra, Pic (nm), Alçada, FWHM, R²) "
+            "en format CSV, amb separador coma i decimals amb punt."
+        ),
+    )
+    fit_parser.add_argument(
         "--no-show",
         action="store_true",
         help="No obre la finestra del gràfic (útil juntament amb --output).",
@@ -137,6 +148,29 @@ def _format_summary(
         for row in rows
     ]
     return "\n".join(["Resum dels pics", header_line, *body_lines])
+
+
+def _write_summary_csv(
+    results: list[tuple[Spectrum, FitResult]],
+    path: str | Path,
+    default_name: str = "espectre",
+) -> None:
+    """Desa la taula resum dels pics en format CSV."""
+    csv_path = Path(path)
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["Mostra", "Pic (nm)", "Alçada", "FWHM", "R²"])
+        for spectrum, result in results:
+            writer.writerow(
+                [
+                    spectrum.name if spectrum.name is not None else default_name,
+                    f"{result.peak_x:.4f}",
+                    f"{result.peak_height:.6f}",
+                    f"{result.fwhm:.4f}",
+                    f"{result.r_squared:.6f}",
+                ]
+            )
 
 
 def _available_samples(spectra: list[Spectrum]) -> str:
@@ -258,6 +292,16 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             if args.output is not None:
                 print(f"Gràfic desat a: {args.output}")
+
+        if args.csv is not None and results:
+            try:
+                _write_summary_csv(
+                    results, args.csv, default_name=args.spectrum.name
+                )
+            except OSError as exc:
+                print(f"Error en desar la taula CSV: {exc}", file=sys.stderr)
+                return 1
+            print(f"Taula CSV desada a: {args.csv}")
 
         return 1 if had_error else 0
 

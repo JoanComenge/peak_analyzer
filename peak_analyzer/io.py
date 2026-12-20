@@ -27,6 +27,33 @@ class Spectrum:
 _DELIMITERS = (",", ";", "\t")
 _SPREADSHEET_SUFFIXES = {".xls", ".xlsx"}
 
+# Una columna es considera de longitud d'ona si la mediana dels seus valors és
+# gran (les longituds d'ona són d'unes 190-900 nm; l'absorbància sol ser petita).
+_WAVELENGTH_MEDIAN_THRESHOLD = 10.0
+
+# Textos de capçalera que no són noms de mostra en el format de columna x
+# compartida.
+_HEADER_KEYWORDS = {
+    "abs",
+    "absorbance",
+    "absorbancy",
+    "absorbâncy",
+    "absorbància",
+    "absorbancia",
+    "od",
+    "y",
+    "intensity",
+    "intensitat",
+    "long.de onda (nm)",
+    "long.de onda",
+    "longitud de onda",
+    "longitud de onda (nm)",
+    "longitud d'ona",
+    "longitud d'ona (nm)",
+    "wavelength",
+    "wavelength (nm)",
+}
+
 
 def _parse_number(cell: str, decimal_comma: bool) -> float | None:
     """Converteix una cel·la a float, o retorna None si no és un nombre."""
@@ -104,8 +131,8 @@ def _parse_lines(lines: list[str], delimiter: str) -> tuple[list[float], list[fl
     return xs, ys
 
 
-def _read_text_spectrum(path: Path) -> Spectrum:
-    """Llegeix un fitxer de text (CSV/TSV) amb un sol espectre."""
+def _read_text(path: Path) -> str:
+    """Llegeix un fitxer de text amb detecció senzilla de codificació."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError as exc:
@@ -119,18 +146,75 @@ def _read_text_spectrum(path: Path) -> Spectrum:
             raise SpectrumParseError(f"No s'ha pogut llegir el fitxer: {path}") from exc
     except OSError as exc:
         raise SpectrumParseError(f"No s'ha pogut llegir el fitxer: {path}") from exc
+    return text
 
+
+def _count_numeric_pairs(lines: list[str], delimiter: str) -> int:
+    """Compta files amb les dues primeres columnes numèriques per a un delimitador."""
+    decimal_comma = delimiter != ","
+    count = 0
+    for row in csv.reader(lines, delimiter=delimiter):
+        if not row or all(not cell.strip() for cell in row):
+            continue
+        if row[0].lstrip().startswith("#"):
+            continue
+        if len(row) < 2:
+            continue
+        x = _parse_number(row[0], decimal_comma)
+        y = _parse_number(row[1], decimal_comma)
+        if x is not None and y is not None:
+            count += 1
+    return count
+
+
+def _parse_text_grid(lines: list[str], delimiter: str) -> list[list[Any]]:
+    """Converteix les línies de text en una graella de cel·les numèriques o text."""
+    decimal_comma = delimiter != ","
+    grid: list[list[Any]] = []
+    for row in csv.reader(lines, delimiter=delimiter):
+        if not row or all(not cell.strip() for cell in row):
+            continue
+        if row[0].lstrip().startswith("#"):
+            continue
+        cells: list[Any] = []
+        for cell in row:
+            number = _parse_number(cell, decimal_comma)
+            if number is not None:
+                cells.append(number)
+            else:
+                text = cell.strip()
+                cells.append(text if text else None)
+        grid.append(cells)
+    return grid
+
+
+def _read_text_spectra(path: Path) -> list[Spectrum]:
+    """Llegeix tots els espectres d'un fitxer de text (CSV/TSV).
+
+    Admet una columna de longitud d'ona seguida de diverses columnes
+    d'absorbància, o bé un únic parell (x, y) com fins ara.
+    """
+    text = _read_text(path)
     lines = text.splitlines()
+
     # Prova cada delimitador i queda't el que produeix més files numèriques
     # vàlides. Així un CSV amb punt i coma i decimals amb coma no es confon.
-    xs: list[float] = []
-    ys: list[float] = []
+    best_delimiter = _DELIMITERS[0]
+    best_count = -1
     for delimiter in _DELIMITERS:
-        candidate_xs, candidate_ys = _parse_lines(lines, delimiter)
-        if len(candidate_xs) > len(xs):
-            xs, ys = candidate_xs, candidate_ys
+        count = _count_numeric_pairs(lines, delimiter)
+        if count > best_count:
+            best_count = count
+            best_delimiter = delimiter
 
-    return _build_spectrum(None, xs, ys, path)
+    grid = _parse_text_grid(lines, best_delimiter)
+    width = max((len(row) for row in grid), default=0)
+    data_cols = _data_columns(grid, width)
+    if _is_shared_x_layout(grid, data_cols):
+        return _spectra_from_shared_x(grid, data_cols, path)
+
+    xs, ys = _parse_lines(lines, best_delimiter)
+    return [_build_spectrum(None, xs, ys, path)]
 
 
 def _read_xlsx_rows(path: Path) -> list[list[Any]]:
@@ -216,9 +300,137 @@ def _find_block_label(rows: list[list[Any]], start_col: int, first_data_row: int
     return label
 
 
+def _numeric_values_in_column(rows: list[list[Any]], column: int) -> list[float]:
+    """Retorna tots els valors numèrics d'una columna."""
+    values: list[float] = []
+    for row in rows:
+        number = _cell_number(_grid_cell(row, column))
+        if number is not None:
+            values.append(number)
+    return values
+
+
+def _data_columns(rows: list[list[Any]], width: int) -> list[int]:
+    """Retorna els índexs de les columnes amb almenys 3 valors numèrics."""
+    return [
+        column
+        for column in range(width)
+        if len(_numeric_values_in_column(rows, column)) >= 3
+    ]
+
+
+def _column_is_wavelength(rows: list[list[Any]], column: int) -> bool:
+    """Indica si una columna sembla de longitud d'ona (valors grans)."""
+    values = _numeric_values_in_column(rows, column)
+    if not values:
+        return False
+    return float(np.median(values)) > _WAVELENGTH_MEDIAN_THRESHOLD
+
+
+def _is_shared_x_layout(
+    rows: list[list[Any]], data_cols: list[int]
+) -> bool:
+    """Detecta el format d'una columna x compartida seguida de columnes y.
+
+    Cal que hi hagi com a mínim 3 columnes amb dades, que la primera sigui de
+    longitud d'ona i que totes les altres siguin d'absorbància. El format de
+    parelles (x, y, x, y, ...) no compleix aquesta condició perquè té columnes
+    de longitud d'ona a les posicions parelles.
+    """
+    if len(data_cols) < 3 or data_cols[0] != 0:
+        return False
+    if not _column_is_wavelength(rows, 0):
+        return False
+    return all(
+        not _column_is_wavelength(rows, column) for column in data_cols[1:]
+    )
+
+
+def _format_label(value: Any) -> str | None:
+    """Converteix una cel·la (text o número) en un nom de mostra."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+        if not math.isfinite(number):
+            return None
+        if number.is_integer():
+            return str(int(number))
+        return f"{number:g}"
+    if isinstance(value, str):
+        text = value.strip()
+        return text if text else None
+    return None
+
+
+def _is_header_keyword(text: str) -> bool:
+    return text.strip().lower() in _HEADER_KEYWORDS
+
+
+def _find_shared_y_label(
+    rows: list[list[Any]], column: int, first_data_row: int
+) -> str | None:
+    """Busca el nom d'una columna y del format compartit sobre de les dades."""
+    for row_index in range(first_data_row):
+        value = _grid_cell(rows[row_index], column)
+        label = _format_label(value)
+        if label is None:
+            continue
+        if isinstance(value, str) and _is_header_keyword(label):
+            continue
+        return label
+    return None
+
+
+def _spectra_from_shared_x(
+    rows: list[list[Any]], data_cols: list[int], path: Path
+) -> list[Spectrum]:
+    """Extreu les mostres del format d'una columna x i diverses columnes y."""
+    x_col = data_cols[0]
+    spectra: list[Spectrum] = []
+
+    for y_col in data_cols[1:]:
+        xs: list[float] = []
+        ys: list[float] = []
+        first_data_row: int | None = None
+
+        for row_index, row in enumerate(rows):
+            x = _cell_number(_grid_cell(row, x_col))
+            y = _cell_number(_grid_cell(row, y_col))
+            if x is None or y is None:
+                continue
+            if first_data_row is None:
+                first_data_row = row_index
+            xs.append(x)
+            ys.append(y)
+
+        column_letter = _column_letters(y_col)
+        if len(xs) < 3 or first_data_row is None:
+            raise SpectrumParseError(
+                f"La columna {column_letter} a {path} només té {len(xs)} punts "
+                "numèrics; calen com a mínim 3."
+            )
+
+        label = _find_shared_y_label(rows, y_col, first_data_row)
+        name = label if label is not None else column_letter
+        spectra.append(_build_spectrum(name, xs, ys, path))
+
+    return spectra
+
+
 def _spectra_from_grid(rows: list[list[Any]], path: Path) -> list[Spectrum]:
-    """Extreu els blocs d'espectre (parelles de columnes) d'una graella Excel."""
+    """Extreu els espectres d'una graella Excel.
+
+    Admet dos formats:
+    - una columna de longitud d'ona (x) seguida de columnes d'absorbància (y),
+      una per mostra;
+    - blocs de dues columnes consecutives (x, y) per mostra.
+    """
     width = max((len(row) for row in rows), default=0)
+    data_cols = _data_columns(rows, width)
+    if _is_shared_x_layout(rows, data_cols):
+        return _spectra_from_shared_x(rows, data_cols, path)
+
     spectra: list[Spectrum] = []
 
     for start_col in range(0, width - 1, 2):
@@ -269,12 +481,16 @@ def _spectra_from_grid(rows: list[list[Any]], path: Path) -> list[Spectrum]:
 def read_spectra(path: str | Path) -> list[Spectrum]:
     """Llegeix tots els espectres d'un fitxer CSV, XLS o XLSX.
 
-    - Per a CSV/TSV, retorna un únic espectre sense nom (mateix comportament
-      que ``read_spectrum``).
-    - Per a XLS/XLSX, llegeix la primera fulla i detecta els blocs de dues
-      columnes (longitud d'ona i absorbància). El nom de cada mostra es pren de
-      la cel·la de text situada a sobre de les dades; si no n'hi ha, s'usa el
-      parell de columnes (p. ex. ``A:B``).
+    S'admeten dos formats d'estructura:
+    - una columna de longitud d'ona (x) seguida de les columnes d'absorbància
+      (y), una per mostra; el nom de cada mostra es pren de la cel·la situada
+      a sobre de les seves dades;
+    - blocs de dues columnes consecutives (x, y) per mostra (XLS/XLSX); el nom
+      es pren de la cel·la de text sobre el bloc o, si no n'hi ha, del parell
+      de columnes (p. ex. ``A:B``).
+
+    Per a CSV/TSV sense format compartit es manté el comportament d'un únic
+    espectre sense nom a partir de les dues primeres columnes.
     """
     path = Path(path)
     if path.suffix.lower() in _SPREADSHEET_SUFFIXES:
@@ -288,7 +504,7 @@ def read_spectra(path: str | Path) -> list[Spectrum]:
             rows = _read_xls_rows(path)
         return _spectra_from_grid(rows, path)
 
-    return [_read_text_spectrum(path)]
+    return _read_text_spectra(path)
 
 
 def read_spectrum(path: str | Path) -> tuple[np.ndarray, np.ndarray]:

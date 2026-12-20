@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,22 @@ def _write_spectra_xlsx(path, blocks):
         for row_offset, (x, y) in enumerate(zip(xs, ys), start=3):
             worksheet.cell(row=row_offset, column=first_col + 1, value=float(x))
             worksheet.cell(row=row_offset, column=first_col + 2, value=float(y))
+    workbook.save(path)
+
+
+def _write_shared_x_xlsx(path, x, samples):
+    """Crea un XLSX amb una columna x compartida i una columna y per mostra."""
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.cell(row=1, column=1, value="etiqueta")
+    worksheet.cell(row=2, column=1, value="Long.de onda (nm)")
+    for offset, (name, ys) in enumerate(samples, start=2):
+        worksheet.cell(row=1, column=offset, value=name)
+        worksheet.cell(row=2, column=offset, value="Abs")
+        for row_offset, yi in enumerate(ys, start=3):
+            worksheet.cell(row=row_offset, column=offset, value=float(yi))
+    for row_offset, xi in enumerate(x, start=3):
+        worksheet.cell(row=row_offset, column=1, value=float(xi))
     workbook.save(path)
 
 
@@ -324,6 +341,81 @@ def test_read_xlsx_changes_dimensions(tmp_path):
         np.testing.assert_allclose(spectrum.y, ys)
 
 
+def test_read_xlsx_shared_x_format(tmp_path):
+    x = np.linspace(200.0, 800.0, 121)
+    y1 = gaussian(x, 0.04, 0.75, 480.0, 30.0)
+    y2 = gaussian(x, 0.03, 0.60, 520.0, 25.0)
+    path = tmp_path / "compartit.xlsx"
+    _write_shared_x_xlsx(path, x[::-1], [("1", y1[::-1]), ("2", y2[::-1])])
+
+    spectra = read_spectra(path)
+
+    assert [spectrum.name for spectrum in spectra] == ["1", "2"]
+    for spectrum in spectra:
+        np.testing.assert_allclose(spectrum.x, x)
+    np.testing.assert_allclose(spectra[0].y, y1)
+    np.testing.assert_allclose(spectra[1].y, y2)
+
+
+def test_cli_shared_x_xlsx_report_all_samples(tmp_path, capsys):
+    x = np.linspace(200.0, 800.0, 121)
+    y1 = gaussian(x, 0.04, 0.75, 480.0, 30.0)
+    y2 = gaussian(x, 0.03, 0.60, 520.0, 25.0)
+    path = tmp_path / "compartit.xlsx"
+    _write_shared_x_xlsx(path, x[::-1], [("1", y1[::-1]), ("2", y2[::-1])])
+
+    exit_code = main(["fit", str(path), "--no-plot"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out.count("Resultat de l'ajust gaussià") == 2
+    summary = captured.out.split("Resum dels pics", 1)[1]
+    lines = summary.splitlines()
+    assert any(line.startswith("1") and "480.0000" in line for line in lines)
+    assert any(line.startswith("2") and "520.0000" in line for line in lines)
+
+
+def test_read_csv_shared_x_format(tmp_path):
+    x = np.linspace(200.0, 800.0, 21)
+    y1 = gaussian(x, 0.04, 0.75, 480.0, 30.0)
+    y2 = gaussian(x, 0.03, 0.60, 520.0, 25.0)
+    path = tmp_path / "compartit.csv"
+    lines = ["Long.de onda (nm),mostra A,mostra B"]
+    for xi, a, b in zip(x, y1, y2):
+        lines.append(f"{xi:.10f},{a:.10f},{b:.10f}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    spectra = read_spectra(path)
+
+    assert [spectrum.name for spectrum in spectra] == ["mostra A", "mostra B"]
+    for spectrum in spectra:
+        np.testing.assert_allclose(spectrum.x, x)
+    np.testing.assert_allclose(spectra[0].y, y1)
+    np.testing.assert_allclose(spectra[1].y, y2)
+
+
+def test_read_csv_shared_x_semicolon_decimal_comma(tmp_path):
+    x = np.linspace(200.0, 800.0, 21)
+    y1 = gaussian(x, 0.04, 0.75, 480.0, 30.0)
+    y2 = gaussian(x, 0.03, 0.60, 520.0, 25.0)
+    path = tmp_path / "compartit.csv"
+    lines = ["Long.de onda (nm);mostra A;mostra B"]
+    for xi, a, b in zip(x, y1, y2):
+        lines.append(
+            f"{xi:.10f}".replace(".", ",")
+            + ";"
+            + f"{a:.10f}".replace(".", ",")
+            + ";"
+            + f"{b:.10f}".replace(".", ",")
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    spectra = read_spectra(path)
+
+    assert [spectrum.name for spectrum in spectra] == ["mostra A", "mostra B"]
+    np.testing.assert_allclose(spectra[0].y, y1)
+    np.testing.assert_allclose(spectra[1].y, y2)
+
+
 def test_read_xlsx_fallback_name_and_errors(tmp_path):
     path = tmp_path / "sense_nom.xlsx"
     workbook = Workbook()
@@ -465,6 +557,78 @@ def test_cli_summary_table_lists_each_sample(tmp_path, capsys):
     summary = captured.out.split("Resum dels pics", 1)[1]
     assert "segona" in summary
     assert "primera" not in summary
+
+
+def test_cli_csv_output(tmp_path, capsys):
+    x = np.linspace(200.0, 800.0, 121)
+    y1 = gaussian(x, y0=0.04, amplitude=0.75, mu=480.0, sigma=30.0)
+    y2 = gaussian(x, y0=0.03, amplitude=0.60, mu=520.0, sigma=25.0)
+    path = tmp_path / "espectres.xlsx"
+    _write_spectra_xlsx(
+        path,
+        [("primera", x[::-1], y1[::-1]), ("segona", x[::-1], y2[::-1])],
+    )
+    csv_path = tmp_path / "resum.csv"
+
+    exit_code = main(["fit", str(path), "--no-plot", "--csv", str(csv_path)])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert csv_path.exists()
+    assert "Taula CSV desada a:" in captured.out
+
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[0] == ["Mostra", "Pic (nm)", "Alçada", "FWHM", "R²"]
+    assert len(rows) == 3
+    assert [row[0] for row in rows[1:]] == ["primera", "segona"]
+    assert rows[1][1] == "480.0000"
+    assert rows[2][1] == "520.0000"
+    assert all(len(row) == 5 for row in rows)
+    assert all("." in row[1] for row in rows[1:])
+
+    # La selecció de mostres també s'aplica al CSV.
+    subset_path = tmp_path / "subconjunt.csv"
+    exit_code = main(
+        [
+            "fit",
+            str(path),
+            "--no-plot",
+            "--sample",
+            "2",
+            "--csv",
+            str(subset_path),
+        ]
+    )
+    assert exit_code == 0
+    with subset_path.open(newline="", encoding="utf-8") as handle:
+        subset_rows = list(csv.reader(handle))
+    assert [row[0] for row in subset_rows[1:]] == ["segona"]
+
+
+def test_cli_csv_output_single_spectrum_uses_filename(tmp_path, capsys):
+    x = np.linspace(200.0, 800.0, 121)
+    y = gaussian(x, y0=0.04, amplitude=0.75, mu=480.0, sigma=30.0)
+    spectrum_path = tmp_path / "espectre.csv"
+    np.savetxt(
+        spectrum_path,
+        np.column_stack([x, y]),
+        delimiter=",",
+        header="x,y",
+        comments="",
+    )
+    csv_path = tmp_path / "resum.csv"
+
+    exit_code = main(
+        ["fit", str(spectrum_path), "--no-plot", "--csv", str(csv_path)]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "Taula CSV desada a:" in captured.out
+
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.reader(handle))
+    assert rows[1][0] == "espectre.csv"
+    assert rows[1][1] == "480.0000"
 
 
 def test_example_xlsx_all_samples_and_summary(capsys):
