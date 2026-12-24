@@ -4,13 +4,18 @@ Aquest mòdul només s'encarrega de la presentació: tota la lògica d'anàlisi
 viu a :mod:`peak_analyzer.service`. La lectura i l'ajust s'executen en un fil
 a part per no congelar la finestra, i el fil no toca mai els widgets: els
 resultats es tornen al fil principal amb ``after()``.
+
+L'estètica imita el llenguatge visual de libadwaita (GNOME) amb CustomTkinter:
+tema clar per defecte, targetes arrodonides amb vora subtil, una barra
+superior amb el títol i un únic color d'accent blau.
 """
 
 from __future__ import annotations
 
 import threading
+import tkinter.font as tkfont
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
 import customtkinter as ctk
@@ -26,7 +31,7 @@ from .fitting import gaussian
 from .service import AnalysisError, AnalysisRow, analyze_file, export_summary_csv
 
 # Amplada de la columna lateral, en píxels.
-_SIDEBAR_WIDTH = 300
+_SIDEBAR_WIDTH = 260
 # Extensions admeses pel selector de fitxers.
 _FILE_TYPES = [
     ("Espectres (CSV, XLS, XLSX)", "*.csv *.xls *.xlsx"),
@@ -37,24 +42,64 @@ _FILE_TYPES = [
 # Sumari: capçaleres de les columnes.
 _SUMMARY_HEADERS = ("Mostra", "Pic (nm)", "Alçada", "FWHM", "R²")
 
+# Paleta inspirada en libadwaita. Cada clau té (clar, fosc).
+_PALETTE: dict[str, tuple[str, str]] = {
+    "window_bg": ("#fafafb", "#222226"),
+    "card_bg": ("#ffffff", "#343438"),
+    "card_alt": ("#f1f1f4", "#3b3b40"),
+    "text": ("#26262c", "#ffffff"),
+    "muted": ("#5e5e64", "#9a9a9a"),
+    "accent": ("#3584e4", "#3584e4"),
+    "accent_hover": ("#2f74bd", "#2f74bd"),
+    "accent_fg": ("#ffffff", "#ffffff"),
+    "accent_light": ("#0461be", "#81d0ff"),
+    "separator": ("#e4e4e8", "#3c3c40"),
+    "selection": ("#e6effb", "#30363e"),
+}
 
-def _plot_colors(appearance_mode: str) -> dict[str, Any]:
+# Famílies tipogràfiques preferides, en ordre de prioritat (semblants a Arial).
+_FONT_FAMILIES = (
+    "Arial",
+    "Liberation Sans",
+    "Arimo",
+    "Helvetica",
+    "DejaVu Sans",
+)
+
+
+def _resolve_font_family(root: Any) -> str:
+    """Retorna la primera família tipogràfica disponible de la llista.
+
+    No es confia en ``families()``, perquè alguns Tk no llisten les famílies
+    reals; es demana la font i es comprova el nom real que hi assigna el Tk.
+    """
+    for family in _FONT_FAMILIES:
+        try:
+            actual = tkfont.Font(root=root, family=family, size=12).actual("family")
+            if actual == family:
+                return family
+        except Exception:
+            continue
+    return "TkDefaultFont"
+
+
+def _plot_colors(appearance_mode: str) -> dict[str, str]:
     """Colors del gràfic adaptats al mode d'aparença de la finestra."""
-    if appearance_mode == "dark":
-        return {
-            "figure_bg": "#2b2b2b",
-            "axes_bg": "#333333",
-            "text": "#dce4ee",
-            "grid": "#5a5a5a",
-            "accent": "#1f6aa5",
-        }
+    dark = appearance_mode == "dark"
     return {
-        "figure_bg": "#f2f2f2",
-        "axes_bg": "#ffffff",
-        "text": "#1a1a1a",
-        "grid": "#cccccc",
-        "accent": "#1f6aa5",
+        "figure_bg": _PALETTE["card_bg"][1 if dark else 0],
+        "axes_bg": _PALETTE["window_bg"][1 if dark else 0],
+        "text": _PALETTE["text"][1 if dark else 0],
+        "muted": _PALETTE["muted"][1 if dark else 0],
+        "grid": _PALETTE["separator"][1 if dark else 0],
+        "accent": _PALETTE["accent"][1 if dark else 0],
+        "accent_light": _PALETTE["accent_light"][1 if dark else 0],
     }
+
+
+def _corner() -> int:
+    """Radi d'arrodoniment de les targetes (estil Adwaita)."""
+    return 12
 
 
 class PeakAnalyzerApp(ctk.CTk):
@@ -62,12 +107,13 @@ class PeakAnalyzerApp(ctk.CTk):
 
     def __init__(self, spectrum: str | Path | None = None) -> None:
         super().__init__()
+        ctk.set_appearance_mode("light")
 
         self.title("PEAK_ANALYZER — Analitzador d'espectres UV-visible")
         self.geometry("1180x760")
-        self.minsize(860, 560)
+        self.minsize(1000, 640)
 
-        self._appearance_mode = ctk.get_appearance_mode()
+        self._font_family = _resolve_font_family(self)
         self._current_path: Path | None = None
         self._sample_vars: dict[str, ctk.BooleanVar] = {}
         self._last_results: list[AnalysisRow] = []
@@ -75,142 +121,278 @@ class PeakAnalyzerApp(ctk.CTk):
         self._worker: threading.Thread | None = None
 
         self._build_layout()
+        self._apply_theme_colors()
 
         if spectrum is not None:
             self._open_file(Path(spectrum))
 
+    # ---------------------------------------------------------------- tema
+
+    def _appearance_mode(self) -> str:
+        return ctk.get_appearance_mode().lower()
+
+    def _is_dark(self) -> bool:
+        return self._appearance_mode() == "dark"
+
+    def _color(self, key: str) -> str:
+        return _PALETTE[key][1 if self._is_dark() else 0]
+
+    def _font(self, size: int, weight: str = "normal") -> ctk.CTkFont:
+        return ctk.CTkFont(family=self._font_family, size=size, weight=weight)
+
+    def _apply_theme_colors(self) -> None:
+        window_bg = self._color("window_bg")
+        card_bg = self._color("card_bg")
+        text = self._color("text")
+        muted = self._color("muted")
+
+        self.configure(fg_color=window_bg)
+        self.header_bar.configure(fg_color=window_bg)
+        self.header_title.configure(text_color=text)
+        self.sidebar.configure(fg_color="transparent")
+        self.main_area.configure(fg_color="transparent")
+
+        self.plot_card.configure(
+            fg_color=card_bg, border_color=self._color("separator")
+        )
+        self.summary_card.configure(
+            fg_color=card_bg, border_color=self._color("separator")
+        )
+        self.samples_frame.configure(fg_color="transparent")
+
+        self.file_label.configure(text_color=muted)
+
+        self.open_button.configure(
+            fg_color=self._color("accent"),
+            hover_color=self._color("accent_hover"),
+            text_color=self._color("accent_fg"),
+        )
+        self.analyze_button.configure(
+            fg_color=self._color("accent"),
+            hover_color=self._color("accent_hover"),
+            text_color=self._color("accent_fg"),
+        )
+        for button in (self.export_csv_button, self.export_plot_button):
+            button.configure(
+                fg_color="transparent",
+                hover_color=self._color("card_alt"),
+                text_color=text,
+                border_color=self._color("separator"),
+            )
+
+        self.theme_switch.configure(progress_color=self._color("accent"))
+        self.progress.configure(progress_color=self._color("accent"))
+        self.status_label.configure(text_color=muted)
+
+        self._style_treeview()
+
+    def _style_treeview(self) -> None:
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure(
+            "Summary.Treeview",
+            background=self._color("card_bg"),
+            fieldbackground=self._color("card_bg"),
+            foreground=self._color("text"),
+            borderwidth=0,
+            rowheight=30,
+            font=(self._font_family, 13),
+        )
+        style.configure(
+            "Summary.Treeview.Heading",
+            background=self._color("card_bg"),
+            foreground=self._color("muted"),
+            borderwidth=0,
+            relief="flat",
+            anchor="center",
+            font=(self._font_family, 12, "bold"),
+        )
+        style.map(
+            "Summary.Treeview",
+            background=[("selected", self._color("selection"))],
+            foreground=[("selected", self._color("text"))],
+        )
+
+    def _on_toggle_theme(self) -> None:
+        ctk.set_appearance_mode("dark" if not self._is_dark() else "light")
+        self._apply_theme_colors()
+        if self._last_results:
+            self._build_plot(self._last_results)
+            self._build_summary(self._last_results)
+        else:
+            self._show_empty_plot()
+
     # ------------------------------------------------------------------ layout
 
     def _build_layout(self) -> None:
-        self.grid_columnconfigure(0, weight=0, minsize=_SIDEBAR_WIDTH)
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=0)  # barra superior
+        self.grid_rowconfigure(1, weight=1)  # contingut
+        self.grid_rowconfigure(2, weight=0)  # barra d'estat
 
-        self._build_sidebar()
-        self._build_main()
+        self._build_header()
+        self._build_body()
+        self._build_statusbar()
 
-    def _build_sidebar(self) -> None:
-        sidebar = ctk.CTkFrame(self, width=_SIDEBAR_WIDTH, corner_radius=0)
-        sidebar.grid(row=0, column=0, sticky="nsew")
-        sidebar.grid_columnconfigure(0, weight=1)
-        sidebar.grid_rowconfigure(6, weight=1)
+    def _build_header(self) -> None:
+        self.header_bar = ctk.CTkFrame(self, corner_radius=0, height=56)
+        self.header_bar.grid(row=0, column=0, sticky="ew")
+        self.header_bar.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(
-            sidebar,
+        self.header_title = ctk.CTkLabel(
+            self.header_bar,
             text="PEAK_ANALYZER",
-            font=ctk.CTkFont(size=20, weight="bold"),
-        ).grid(row=0, column=0, padx=15, pady=(20, 0), sticky="w")
+            font=self._font(17, weight="bold"),
+        )
+        self.header_title.grid(row=0, column=0, padx=16, pady=12)
 
-        ctk.CTkLabel(
-            sidebar,
-            text="Anàlisi d'espectres UV-visible",
-            font=ctk.CTkFont(size=13),
-            text_color=("gray40", "gray60"),
-        ).grid(row=1, column=0, padx=15, pady=(2, 16), sticky="w")
+    def _build_body(self) -> None:
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.grid(row=1, column=0, sticky="nsew")
+        body.grid_columnconfigure(0, weight=0, minsize=_SIDEBAR_WIDTH)
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+
+        self._build_sidebar(body)
+        self._build_main(body)
+
+    def _build_sidebar(self, body: ctk.CTkFrame) -> None:
+        self.sidebar = ctk.CTkFrame(body, fg_color="transparent", width=_SIDEBAR_WIDTH)
+        self.sidebar.grid(row=0, column=0, sticky="nsew")
+        self.sidebar.grid_columnconfigure(0, weight=1)
+        self.sidebar.grid_rowconfigure(4, weight=1)
 
         self.open_button = ctk.CTkButton(
-            sidebar,
+            self.sidebar,
             text="Obrir fitxer",
             command=self._on_open,
-            height=36,
+            height=38,
+            corner_radius=_corner(),
+            font=self._font(14, weight="bold"),
         )
-        self.open_button.grid(row=2, column=0, padx=15, pady=(0, 8), sticky="ew")
+        self.open_button.grid(row=0, column=0, padx=16, pady=(16, 8), sticky="ew")
 
         self.file_label = ctk.CTkLabel(
-            sidebar,
+            self.sidebar,
             text="Cap fitxer obert",
-            font=ctk.CTkFont(size=12),
-            text_color=("gray40", "gray60"),
-            wraplength=_SIDEBAR_WIDTH - 30,
-            justify="left",
+            font=self._font(12),
             anchor="w",
+            justify="left",
+            wraplength=_SIDEBAR_WIDTH - 32,
         )
-        self.file_label.grid(row=3, column=0, padx=15, pady=(0, 16), sticky="ew")
+        self.file_label.grid(row=1, column=0, padx=16, pady=(0, 12), sticky="ew")
 
-        self.samples_label = ctk.CTkLabel(
-            sidebar,
+        ctk.CTkLabel(
+            self.sidebar,
             text="Mostres",
-            font=ctk.CTkFont(size=14, weight="bold"),
-        )
-        self.samples_label.grid(row=4, column=0, padx=15, pady=(0, 6), sticky="w")
+            font=self._font(13, weight="bold"),
+            anchor="w",
+        ).grid(row=2, column=0, padx=16, pady=(0, 6), sticky="w")
 
-        self.samples_frame = ctk.CTkScrollableFrame(sidebar, height=220)
-        self.samples_frame.grid(row=5, column=0, padx=15, pady=(0, 16), sticky="nsew")
+        self.samples_frame = ctk.CTkScrollableFrame(
+            self.sidebar, fg_color="transparent", corner_radius=0
+        )
+        self.samples_frame.grid(row=3, column=0, padx=8, pady=(0, 8), sticky="nsew")
         self.samples_frame.grid_columnconfigure(0, weight=1)
         self._samples_hint = ctk.CTkLabel(
             self.samples_frame,
             text="Obre un fitxer per veure\nles mostres disponibles.",
-            font=ctk.CTkFont(size=12),
-            text_color=("gray40", "gray60"),
+            font=self._font(13),
+            text_color=self._color("muted"),
             justify="left",
             anchor="w",
         )
-        self._samples_hint.grid(row=0, column=0, padx=6, pady=6, sticky="w")
+        self._samples_hint.grid(row=0, column=0, padx=8, pady=6, sticky="w")
 
         self.analyze_button = ctk.CTkButton(
-            sidebar,
+            self.sidebar,
             text="Analitzar",
             command=self._on_analyze,
-            height=40,
-            fg_color="#1f6aa5",
-            hover_color="#1a5b8c",
+            height=44,
+            corner_radius=_corner(),
+            font=self._font(15, weight="bold"),
         )
-        self.analyze_button.grid(row=7, column=0, padx=15, pady=(0, 8), sticky="ew")
+        self.analyze_button.grid(row=5, column=0, padx=16, pady=(8, 8), sticky="ew")
 
-        export_row = ctk.CTkFrame(sidebar, fg_color="transparent")
-        export_row.grid(row=8, column=0, padx=15, pady=(0, 12), sticky="ew")
-        export_row.grid_columnconfigure((0, 1), weight=1)
         self.export_csv_button = ctk.CTkButton(
-            export_row,
+            self.sidebar,
             text="Desar CSV",
             command=self._on_export_csv,
-            height=32,
+            height=34,
+            corner_radius=_corner(),
+            font=self._font(13),
+            border_width=1,
+            fg_color="transparent",
         )
-        self.export_csv_button.grid(row=0, column=0, padx=(0, 4), sticky="ew")
+        self.export_csv_button.grid(row=6, column=0, padx=16, pady=(0, 6), sticky="ew")
+
         self.export_plot_button = ctk.CTkButton(
-            export_row,
+            self.sidebar,
             text="Desar gràfic",
             command=self._on_export_plot,
-            height=32,
+            height=34,
+            corner_radius=_corner(),
+            font=self._font(13),
+            border_width=1,
+            fg_color="transparent",
         )
-        self.export_plot_button.grid(row=0, column=1, padx=(4, 0), sticky="ew")
+        self.export_plot_button.grid(
+            row=7, column=0, padx=16, pady=(0, 12), sticky="ew"
+        )
 
-        self.progress = ctk.CTkProgressBar(sidebar, mode="indeterminate", height=6)
-        self.progress.grid(row=9, column=0, padx=15, pady=(0, 8), sticky="ew")
+        self.theme_switch = ctk.CTkSwitch(
+            self.sidebar,
+            text="Mode fosc",
+            command=self._on_toggle_theme,
+            font=self._font(13),
+        )
+        self.theme_switch.grid(row=8, column=0, padx=16, pady=(0, 12), sticky="w")
+
+        self.progress = ctk.CTkProgressBar(
+            self.sidebar, mode="indeterminate", height=6, corner_radius=3
+        )
+        self.progress.grid(row=9, column=0, padx=16, pady=(0, 14), sticky="ew")
         self.progress.set(0)
 
-        self.status_label = ctk.CTkLabel(
-            sidebar,
-            text="Preparat.",
-            font=ctk.CTkFont(size=12),
-            text_color=("gray40", "gray60"),
-            anchor="w",
-            justify="left",
+    def _build_main(self, body: ctk.CTkFrame) -> None:
+        self.main_area = ctk.CTkFrame(body, fg_color="transparent")
+        self.main_area.grid(row=0, column=1, sticky="nsew")
+        self.main_area.grid_columnconfigure(0, weight=1)
+        self.main_area.grid_rowconfigure(0, weight=3)
+        self.main_area.grid_rowconfigure(1, weight=2)
+
+        self.plot_card = ctk.CTkFrame(
+            self.main_area, corner_radius=_corner(), border_width=1
         )
-        self.status_label.grid(row=10, column=0, padx=15, pady=(0, 14), sticky="ew")
-
-    def _build_main(self) -> None:
-        main = ctk.CTkFrame(self, corner_radius=0)
-        main.grid(row=0, column=1, sticky="nsew")
-        main.grid_columnconfigure(0, weight=1)
-        main.grid_rowconfigure(0, weight=3)
-        main.grid_rowconfigure(1, weight=2)
-
-        self.plot_frame = ctk.CTkFrame(main, corner_radius=8)
-        self.plot_frame.grid(row=0, column=0, padx=15, pady=(15, 8), sticky="nsew")
-        self.plot_frame.grid_columnconfigure(0, weight=1)
-        self.plot_frame.grid_rowconfigure(0, weight=1)
+        self.plot_card.grid(row=0, column=0, padx=16, pady=(16, 8), sticky="nsew")
+        self.plot_card.grid_columnconfigure(0, weight=1)
+        self.plot_card.grid_rowconfigure(0, weight=1)
 
         self.figure = Figure(figsize=(7, 4), dpi=100)
-        self.canvas = FigureCanvasTkAgg(self.figure, master=self.plot_frame)
+        self.canvas = FigureCanvasTkAgg(self.figure, master=self.plot_card)
         self.canvas.get_tk_widget().grid(row=0, column=0, sticky="nsew")
         self._show_empty_plot()
 
-        self.summary_frame = ctk.CTkFrame(main, corner_radius=8)
-        self.summary_frame.grid(row=1, column=0, padx=15, pady=(8, 15), sticky="nsew")
-        self.summary_frame.grid_columnconfigure(0, weight=1)
-        self.summary_frame.grid_rowconfigure(0, weight=1)
+        self.summary_card = ctk.CTkFrame(
+            self.main_area, corner_radius=_corner(), border_width=1
+        )
+        self.summary_card.grid(row=1, column=0, padx=16, pady=(8, 16), sticky="nsew")
+        self.summary_card.grid_columnconfigure(0, weight=1)
+        self.summary_card.grid_rowconfigure(0, weight=1)
         self._show_empty_summary()
+
+    def _build_statusbar(self) -> None:
+        self.status_bar = ctk.CTkFrame(self, corner_radius=0, height=32)
+        self.status_bar.grid(row=2, column=0, sticky="ew")
+        self.status_bar.grid_columnconfigure(0, weight=1)
+
+        self.status_label = ctk.CTkLabel(
+            self.status_bar,
+            text="Preparat.",
+            font=self._font(12),
+            anchor="w",
+        )
+        self.status_label.grid(row=0, column=0, padx=16, pady=4, sticky="w")
 
     # ------------------------------------------------------------ gestió d'arxius
 
@@ -231,7 +413,7 @@ class PeakAnalyzerApp(ctk.CTk):
             return
 
         self._current_path = path
-        self.file_label.configure(text=str(path))
+        self.file_label.configure(text=path.name)
         self._populate_samples(spectra)
         self._clear_results()
         self._show_empty_plot()
@@ -260,12 +442,12 @@ class PeakAnalyzerApp(ctk.CTk):
             self._samples_hint = ctk.CTkLabel(
                 self.samples_frame,
                 text="Espectre únic (sense nom).\nS'analitzarà sencer.",
-                font=ctk.CTkFont(size=12),
-                text_color=("gray40", "gray60"),
+                font=self._font(13),
+                text_color=self._color("muted"),
                 justify="left",
                 anchor="w",
             )
-            self._samples_hint.grid(row=0, column=0, padx=6, pady=6, sticky="w")
+            self._samples_hint.grid(row=0, column=0, padx=8, pady=6, sticky="w")
             return
 
         for index, (name, _, _) in enumerate(spectra):
@@ -276,8 +458,13 @@ class PeakAnalyzerApp(ctk.CTk):
                 self.samples_frame,
                 text=label,
                 variable=var,
-                font=ctk.CTkFont(size=13),
-            ).grid(row=index, column=0, padx=6, pady=4, sticky="w")
+                font=self._font(13),
+                text_color=self._color("text"),
+                fg_color=self._color("accent"),
+                hover_color=self._color("accent_hover"),
+                border_color=self._color("separator"),
+                checkmark_color=self._color("accent_fg"),
+            ).grid(row=index, column=0, padx=8, pady=5, sticky="w")
 
     def _selected_samples(self) -> list[str] | None:
         """Noms de les mostres marcades, o ``None`` si es vol analitzar tot."""
@@ -339,15 +526,20 @@ class PeakAnalyzerApp(ctk.CTk):
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
         state = "disabled" if busy else "normal"
-        self.analyze_button.configure(state=state)
-        self.open_button.configure(state=state)
+        for button in (
+            self.analyze_button,
+            self.open_button,
+            self.export_csv_button,
+            self.export_plot_button,
+        ):
+            button.configure(state=state)
 
     # --------------------------------------------------------------- gràfic
 
     def _show_empty_plot(self) -> None:
         self.figure.clear()
         ax = self.figure.add_subplot(111)
-        colors = _plot_colors(self._appearance_mode)
+        colors = _plot_colors(self._appearance_mode())
         self.figure.set_facecolor(colors["figure_bg"])
         ax.set_facecolor(colors["axes_bg"])
         ax.text(
@@ -357,7 +549,7 @@ class PeakAnalyzerApp(ctk.CTk):
             ha="center",
             va="center",
             transform=ax.transAxes,
-            color=colors["text"],
+            color=colors["muted"],
             fontsize=12,
         )
         ax.set_xticks([])
@@ -370,15 +562,22 @@ class PeakAnalyzerApp(ctk.CTk):
     def _build_plot(self, rows: list[AnalysisRow]) -> None:
         self.figure.clear()
         ax = self.figure.add_subplot(111)
-        colors = _plot_colors(self._appearance_mode)
+        colors = _plot_colors(self._appearance_mode())
         self.figure.set_facecolor(colors["figure_bg"])
         ax.set_facecolor(colors["axes_bg"])
 
-        palette = ["#1f77b4", "#2ca02c", "#d62728", "#ff7f0e", "#9467bd", "#8c564b"]
+        palette = [
+            "#3584e4",
+            "#2ca02c",
+            "#d62728",
+            "#ff7f0e",
+            "#9467bd",
+            "#8c564b",
+        ]
         multiple = len(rows) > 1
 
         for index, row in enumerate(rows):
-            color = palette[index % len(palette)]
+            color = colors["accent"] if not multiple else palette[index % len(palette)]
             x, y = row.x, row.y
             result = row.result
 
@@ -446,11 +645,14 @@ class PeakAnalyzerApp(ctk.CTk):
             )
         ax.tick_params(colors=colors["text"])
         ax.grid(True, linestyle=":", alpha=0.5, color=colors["grid"])
-        legend = ax.legend(loc="best", fontsize=9)
+
+        legend = ax.legend(loc="upper right", fontsize=9)
         for text in legend.get_texts():
             text.set_color(colors["text"])
-        legend.get_frame().set_facecolor(colors["axes_bg"])
+        legend.get_frame().set_facecolor(colors["figure_bg"])
         legend.get_frame().set_edgecolor(colors["grid"])
+        legend.get_frame().set_alpha(0.9)
+
         for spine in ax.spines.values():
             spine.set_color(colors["grid"])
         self.figure.tight_layout()
@@ -459,34 +661,48 @@ class PeakAnalyzerApp(ctk.CTk):
     # --------------------------------------------------------------- sumari
 
     def _show_empty_summary(self) -> None:
-        self._clear_results()
+        for child in self.summary_card.winfo_children():
+            child.destroy()
         label = ctk.CTkLabel(
-            self.summary_frame,
+            self.summary_card,
             text="Els resultats apareixeran aquí.",
-            font=ctk.CTkFont(size=14),
-            text_color=("gray40", "gray60"),
+            font=self._font(14),
+            text_color=self._color("muted"),
         )
         label.place(relx=0.5, rely=0.5, anchor="center")
         self._summary_placeholder = label
 
     def _clear_results(self) -> None:
-        for child in self.summary_frame.winfo_children():
-            child.destroy()
         self._last_results = []
+        self._show_empty_summary()
 
     def _build_summary(self, rows: list[AnalysisRow]) -> None:
-        for child in self.summary_frame.winfo_children():
+        for child in self.summary_card.winfo_children():
             child.destroy()
 
-        for column, header in enumerate(_SUMMARY_HEADERS):
-            ctk.CTkLabel(
-                self.summary_frame,
-                text=header,
-                font=ctk.CTkFont(size=13, weight="bold"),
-                anchor="w",
-            ).grid(row=0, column=column, padx=12, pady=(10, 4), sticky="w")
+        columns = [f"c{i}" for i in range(len(_SUMMARY_HEADERS))]
+        tree = ttk.Treeview(
+            self.summary_card,
+            columns=columns,
+            show="headings",
+            style="Summary.Treeview",
+        )
+        for column, header in zip(columns, _SUMMARY_HEADERS):
+            anchor = "w" if header == "Mostra" else "center"
+            tree.heading(column, text=header, anchor=anchor)
+            width = 220 if header == "Mostra" else 110
+            tree.column(column, width=width, minwidth=80, anchor=anchor, stretch=True)
 
-        for row_index, row in enumerate(rows, start=1):
+        scrollbar = ttk.Scrollbar(
+            self.summary_card, orient="vertical", command=tree.yview
+        )
+        tree.configure(yscrollcommand=scrollbar.set)
+        tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        self.summary_card.grid_columnconfigure(0, weight=1)
+        self.summary_card.grid_rowconfigure(0, weight=1)
+
+        for index, row in enumerate(rows):
             values = (
                 row.name,
                 f"{row.peak_x:.4f}",
@@ -494,22 +710,10 @@ class PeakAnalyzerApp(ctk.CTk):
                 f"{row.fwhm:.4f}",
                 f"{row.r_squared:.6f}",
             )
-            for column, value in enumerate(values):
-                ctk.CTkLabel(
-                    self.summary_frame,
-                    text=value,
-                    font=ctk.CTkFont(size=13),
-                    anchor="w",
-                ).grid(
-                    row=row_index,
-                    column=column,
-                    padx=12,
-                    pady=2,
-                    sticky="w",
-                )
+            tags = ("alt",) if index % 2 == 1 else ()
+            tree.insert("", "end", values=values, tags=tags)
 
-        for column in range(len(_SUMMARY_HEADERS)):
-            self.summary_frame.grid_columnconfigure(column, weight=1)
+        tree.tag_configure("alt", background=self._color("card_alt"))
 
     # ------------------------------------------------------------- exportació
 
@@ -556,8 +760,8 @@ class PeakAnalyzerApp(ctk.CTk):
 
 def run_gui(spectrum: str | Path | None = None) -> int:
     """Obre la interfície gràfica i n'inicia el bucle d'esdeveniments."""
-    ctk.set_appearance_mode("dark")
-    ctk.set_default_color_theme("dark-blue")
+    ctk.set_appearance_mode("light")
+    ctk.set_default_color_theme("blue")
     app = PeakAnalyzerApp(spectrum=spectrum)
     app.mainloop()
     return 0
