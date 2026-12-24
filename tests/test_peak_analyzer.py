@@ -7,9 +7,6 @@ import numpy as np
 import pytest
 from openpyxl import Workbook
 
-matplotlib = pytest.importorskip("matplotlib")
-matplotlib.use("Agg")
-
 from peak_analyzer import (
     FitError,
     SpectrumParseError,
@@ -20,6 +17,9 @@ from peak_analyzer import (
 )
 from peak_analyzer.cli import main
 from peak_analyzer.plot import plot_fit, plot_fits
+
+matplotlib = pytest.importorskip("matplotlib")
+matplotlib.use("Agg")
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -242,7 +242,13 @@ def test_cli_fit_and_plot_output(tmp_path, capsys):
     x = np.linspace(200.0, 800.0, 601)
     y = gaussian(x, y0=0.04, amplitude=0.75, mu=480.0, sigma=30.0)
     csv_path = tmp_path / "espectre.csv"
-    np.savetxt(csv_path, np.column_stack([x, y]), delimiter=",", header="x,y", comments="")
+    np.savetxt(
+        csv_path,
+        np.column_stack([x, y]),
+        delimiter=",",
+        header="x,y",
+        comments="",
+    )
 
     exit_code = main(["fit", str(csv_path), "--no-plot"])
     captured = capsys.readouterr()

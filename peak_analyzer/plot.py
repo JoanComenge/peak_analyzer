@@ -9,6 +9,17 @@ import numpy as np
 
 from .fitting import FitResult, gaussian
 
+# Una columna es considera de longitud d'ona (nm) si la mediana dels seus valors
+# és gran; així es pot mostrar l'unitat a l'eix X només quan té sentit.
+_WAVELENGTH_MEDIAN_THRESHOLD = 10.0
+
+
+def _wavelength_label(x: np.ndarray) -> str:
+    """Etiqueta de l'eix X, amb unitats si les dades semblen longituds d'ona (nm)."""
+    if float(np.median(x)) > _WAVELENGTH_MEDIAN_THRESHOLD:
+        return "Longitud d'ona (nm)"
+    return "Longitud d'ona"
+
 
 def plot_fit(
     x: np.ndarray,
@@ -58,9 +69,11 @@ def plot_fit(
         label=f"Pic ajustat (x = {result.peak_x:.3f}, y = {result.peak_height:.4f})",
     )
     ax.axvline(result.peak_x, color="#d62728", linestyle="--", linewidth=0.8, alpha=0.6)
-    ax.set_xlabel("Longitud d'ona")
+    ax.set_xlabel(_wavelength_label(x))
     ax.set_ylabel("Absorbància")
-    ax.set_title(f"Pic ajustat: x = {result.peak_x:.3f}  |  R² = {result.r_squared:.4f}")
+    ax.set_title(
+        f"Pic ajustat: x = {result.peak_x:.3f}  |  R² = {result.r_squared:.4f}"
+    )
     ax.grid(True, linestyle=":", alpha=0.5)
     ax.legend(loc="best", fontsize=9)
     fig.tight_layout()
@@ -137,9 +150,11 @@ def plot_fits(
             zorder=5,
             s=55,
         )
-        ax.axvline(result.peak_x, color=color, linestyle="--", linewidth=0.8, alpha=0.35)
+        ax.axvline(
+            result.peak_x, color=color, linestyle="--", linewidth=0.8, alpha=0.35
+        )
 
-    ax.set_xlabel("Longitud d'ona")
+    ax.set_xlabel(_wavelength_label(np.asarray(series[0][1], dtype=float)))
     ax.set_ylabel("Absorbància")
     if len(series) == 1:
         result = series[0][3]

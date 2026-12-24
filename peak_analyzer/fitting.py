@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.optimize import curve_fit, minimize_scalar
@@ -41,9 +41,20 @@ class FitResult:
     baseline_slope: float = 0.0
     window_min: float | None = None
     window_max: float | None = None
+    _peak_x: float = field(init=False, repr=False, compare=False)
+    _peak_height: float = field(init=False, repr=False, compare=False)
 
-    @property
-    def peak_x(self) -> float:
+    def __post_init__(self) -> None:
+        # El màxim de la funció ajustada completa es calcula una sola vegada a
+        # la construcció (el dataclass és immutable), en lloc de repetir la
+        # minimització a cada accés de ``peak_x`` o ``peak_height``.
+        peak_x = self._compute_peak_x()
+        object.__setattr__(self, "_peak_x", peak_x)
+        object.__setattr__(
+            self, "_peak_height", self._compute_height_at(peak_x)
+        )
+
+    def _compute_peak_x(self) -> float:
         """Posició del màxim de la funció ajustada completa.
 
         Quan la línia base té pendent, el màxim de la funció no coincideix amb
@@ -87,10 +98,8 @@ class FitResult:
         best = max(candidates, key=lambda value: -negative_fit(value))
         return float(best)
 
-    @property
-    def peak_height(self) -> float:
-        """Alçada del màxim de la funció ajustada completa."""
-        position = self.peak_x
+    def _compute_height_at(self, position: float) -> float:
+        """Alçada de la funció ajustada completa en una posició donada."""
         return float(
             gaussian(
                 position,
@@ -101,6 +110,16 @@ class FitResult:
                 slope=self.baseline_slope,
             )
         )
+
+    @property
+    def peak_x(self) -> float:
+        """Posició del màxim de la funció ajustada completa (precalculada)."""
+        return self._peak_x
+
+    @property
+    def peak_height(self) -> float:
+        """Alçada del màxim de la funció ajustada completa (precalculada)."""
+        return self._peak_height
 
     @property
     def fwhm(self) -> float:
@@ -353,12 +372,15 @@ def fit_gaussian_peak(
     yw = y[mask]
     if xw.size < 4:
         raise FitError(
-            f"La finestra de {window:g} conté només {xw.size} punts; calen com a mínim 4."
+            f"La finestra de {window:g} conté només {xw.size} punts; "
+            "calen com a mínim 4."
         )
     if float(np.ptp(xw)) == 0:
         raise FitError("La finestra d'ajust no té amplada en longitud d'ona.")
     if float(np.ptp(yw)) == 0:
-        raise FitError("Les dades de la finestra són constants; no es pot ajustar un pic.")
+        raise FitError(
+            "Les dades de la finestra són constants; no es pot ajustar un pic."
+        )
 
     sigma_hint = width / FWHM_FACTOR if width is not None else None
     result = _fit_window(xw, yw, sigma_hint=sigma_hint)

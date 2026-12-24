@@ -138,7 +138,9 @@ def _read_text(path: Path) -> str:
     except FileNotFoundError as exc:
         raise SpectrumParseError(f"No existeix el fitxer: {path}") from exc
     except IsADirectoryError as exc:
-        raise SpectrumParseError(f"El camí és un directori, no un fitxer: {path}") from exc
+        raise SpectrumParseError(
+            f"El camí és un directori, no un fitxer: {path}"
+        ) from exc
     except UnicodeDecodeError:
         try:
             text = path.read_text(encoding="latin-1")
@@ -229,7 +231,9 @@ def _read_xlsx_rows(path: Path) -> list[list[Any]]:
     try:
         workbook = load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:
-        raise SpectrumParseError(f"No s'ha pogut obrir el fitxer XLSX {path}: {exc}") from exc
+        raise SpectrumParseError(
+            f"No s'ha pogut obrir el fitxer XLSX {path}: {exc}"
+        ) from exc
 
     try:
         if not workbook.worksheets:
@@ -245,12 +249,16 @@ def _read_xls_rows(path: Path) -> list[list[Any]]:
     try:
         import xlrd
     except ImportError as exc:  # pragma: no cover - dependència obligatòria
-        raise SpectrumParseError("Falta la dependència 'xlrd' per llegir fitxers XLS.") from exc
+        raise SpectrumParseError(
+            "Falta la dependència 'xlrd' per llegir fitxers XLS."
+        ) from exc
 
     try:
         workbook = xlrd.open_workbook(str(path), on_demand=True)
     except Exception as exc:
-        raise SpectrumParseError(f"No s'ha pogut obrir el fitxer XLS {path}: {exc}") from exc
+        raise SpectrumParseError(
+            f"No s'ha pogut obrir el fitxer XLS {path}: {exc}"
+        ) from exc
 
     try:
         if workbook.nsheets == 0:
@@ -275,7 +283,9 @@ def _grid_cell(row: list[Any], column: int) -> Any:
     return row[column] if column < len(row) else None
 
 
-def _find_block_label(rows: list[list[Any]], start_col: int, first_data_row: int) -> str | None:
+def _find_block_label(
+    rows: list[list[Any]], start_col: int, first_data_row: int
+) -> str | None:
     """Busca el nom de la mostra a la primera columna del bloc, sobre de les dades.
 
     Al format habitual, la fila de capçalera té text a les dues columnes

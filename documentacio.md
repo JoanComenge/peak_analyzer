@@ -20,6 +20,8 @@ El projecte requereix Python 3.9 o superior i les dependències `numpy`,
 pip install -e .
 # o, amb uv:
 uv pip install -e .
+# per desenvolupar (proves i linter):
+pip install -e ".[dev]"
 ```
 
 Si no es vol instal·lar el paquet, també es pot executar directament amb
@@ -273,11 +275,17 @@ resta; el programa retorna un codi de sortida diferent de zero.
 
 ```text
 peak_analyzer/
+├── .github/
+│   └── workflows/
+│       └── ci.yml               # CI: ruff + pytest
 ├── AGENTS.md
 ├── documentacio.md
 ├── docs/
-│   └── cvt29_mpa-peg.png  # gràfic d'exemple amb els pics trobats
+│   ├── cvt11+15_func_7-10-25.csv  # resultat d'exemple
+│   ├── cvt11+15_func_7-10-25.png  # gràfic d'exemple
+│   └── cvt29_mpa-peg.png          # gràfic d'exemple amb els pics trobats
 ├── pyproject.toml
+├── exemples/                    # fitxers de mostra (CSV, XLS i XLSX)
 ├── peak_analyzer/
 │   ├── __init__.py
 │   ├── __main__.py     # execució amb python -m peak_analyzer
@@ -322,13 +330,18 @@ fitxer.
 ## Proves
 
 ```bash
+# Amb les dependències de desenvolupament instal·lades (pip install -e ".[dev]")
 pytest
+ruff check .
 ```
 
 Les proves inclouen espectres sintètics (gaussiana exacta, gaussiana amb
 soroll i espectre amb dos pics), lectura de diferents formats CSV, lectura de
 fitxers XLSX i XLS amb diverses mostres, selecció de mostres, errors
 d'entrada, gràfic individual i combinat i execució de la CLI.
+
+Hi ha un flux de treball de GitHub Actions (`.github/workflows/ci.yml`) que
+executa `ruff check .` i `pytest` automàticament a cada push i pull request.
 
 ## Limitacions
 

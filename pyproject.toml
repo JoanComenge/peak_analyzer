@@ -18,8 +18,21 @@ dependencies = [
 [project.scripts]
 peak_analyzer = "peak_analyzer.cli:main"
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    "ruff>=0.4",
+]
+
 [tool.setuptools.packages.find]
 include = ["peak_analyzer*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]

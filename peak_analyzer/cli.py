@@ -21,12 +21,17 @@ def build_parser() -> argparse.ArgumentParser:
             "en CSV, XLS o XLSX."
         ),
     )
-    parser.add_argument("--version", action="version", version=f"peak_analyzer {__version__}")
+    parser.add_argument(
+        "--version", action="version", version=f"peak_analyzer {__version__}"
+    )
 
     subparsers = parser.add_subparsers(dest="command", required=True)
     fit_parser = subparsers.add_parser(
         "fit",
-        help="Llegeix un espectre (CSV, XLS o XLSX), ajusta el pic principal i en mostra els resultats.",
+        help=(
+            "Llegeix un espectre (CSV, XLS o XLSX), ajusta el pic principal i "
+            "en mostra els resultats."
+        ),
         description=(
             "Llegeix un espectre UV-visible (longitud d'ona, absorbància) en CSV, "
             "XLS o XLSX, ajusta una gaussiana amb línia base al pic principal i "
@@ -57,9 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="AMPLADA",
         help=(
-            "Amplada total de la finestra d'ajust centrada al pic detectat, en les mateixes "
-            "unitats que la longitud d'ona. Per defecte la finestra es determina "
-            "automàticament a partir de la regió del pic."
+            "Amplada total de la finestra d'ajust centrada al pic detectat, en "
+            "les mateixes unitats que la longitud d'ona. Per defecte la finestra "
+            "es determina automàticament a partir de la regió del pic."
         ),
     )
     fit_parser.add_argument(
@@ -174,14 +179,17 @@ def _write_summary_csv(
 
 
 def _available_samples(spectra: list[Spectrum]) -> str:
-    return ", ".join(f"{index + 1}: {spectrum.name}" for index, spectrum in enumerate(spectra))
+    return ", ".join(
+        f"{index + 1}: {spectrum.name}" for index, spectrum in enumerate(spectra)
+    )
 
 
 def _select_spectra(spectra: list[Spectrum], requested: list[str]) -> list[Spectrum]:
     """Selecciona espectres pel número (1-based) o pel nom exacte."""
     if len(spectra) == 1 and spectra[0].name is None:
         raise ValueError(
-            "--sample només es pot utilitzar amb fitxers que continguin diverses mostres."
+            "--sample només es pot utilitzar amb fitxers que continguin "
+            "diverses mostres."
         )
 
     selected: list[Spectrum] = []
