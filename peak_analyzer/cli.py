@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import sys
 from pathlib import Path
 
@@ -11,6 +10,7 @@ from . import __version__
 from .fitting import FitError, FitResult, fit_gaussian_peak
 from .io import Spectrum, SpectrumParseError, read_spectra
 from .plot import plot_fit, plot_fits
+from .service import export_summary_csv, to_analysis_row
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,6 +98,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="No obre la finestra del gràfic (útil juntament amb --output).",
     )
+
+    gui_parser = subparsers.add_parser(
+        "gui",
+        help="Obre la interfície gràfica (CustomTkinter).",
+        description=(
+            "Obre la interfície gràfica per seleccionar fitxers CSV, XLS o XLSX "
+            "i analitzar-ne el pic gaussià."
+        ),
+    )
+    gui_parser.add_argument(
+        "--spectrum",
+        type=Path,
+        default=None,
+        metavar="FITXER",
+        help="Fitxer de l'espectre a carregar en obrir la interfície.",
+    )
     return parser
 
 
@@ -155,29 +171,6 @@ def _format_summary(
     return "\n".join(["Resum dels pics", header_line, *body_lines])
 
 
-def _write_summary_csv(
-    results: list[tuple[Spectrum, FitResult]],
-    path: str | Path,
-    default_name: str = "espectre",
-) -> None:
-    """Desa la taula resum dels pics en format CSV."""
-    csv_path = Path(path)
-    csv_path.parent.mkdir(parents=True, exist_ok=True)
-    with csv_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["Mostra", "Pic (nm)", "Alçada", "FWHM", "R²"])
-        for spectrum, result in results:
-            writer.writerow(
-                [
-                    spectrum.name if spectrum.name is not None else default_name,
-                    f"{result.peak_x:.4f}",
-                    f"{result.peak_height:.6f}",
-                    f"{result.fwhm:.4f}",
-                    f"{result.r_squared:.6f}",
-                ]
-            )
-
-
 def _available_samples(spectra: list[Spectrum]) -> str:
     return ", ".join(
         f"{index + 1}: {spectrum.name}" for index, spectrum in enumerate(spectra)
@@ -225,6 +218,18 @@ def _select_spectra(spectra: list[Spectrum], requested: list[str]) -> list[Spect
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "gui":
+        try:
+            from .gui import run_gui
+        except ImportError:
+            print(
+                "Falta la dependència 'customtkinter' per a la interfície gràfica. "
+                "Instal·la-la amb: pip install -e \".[gui]\"",
+                file=sys.stderr,
+            )
+            return 1
+        return run_gui(spectrum=args.spectrum)
 
     if args.command == "fit":
         if args.no_plot and args.output is not None:
@@ -303,8 +308,14 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.csv is not None and results:
             try:
-                _write_summary_csv(
-                    results, args.csv, default_name=args.spectrum.name
+                export_summary_csv(
+                    [
+                        to_analysis_row(
+                            spectrum, result, default_name=args.spectrum.name
+                        )
+                        for spectrum, result in results
+                    ],
+                    args.csv,
                 )
             except OSError as exc:
                 print(f"Error en desar la taula CSV: {exc}", file=sys.stderr)

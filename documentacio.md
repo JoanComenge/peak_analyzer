@@ -13,13 +13,17 @@ triar-ne una o diverses.
 
 El projecte requereix Python 3.9 o superior i les dependències `numpy`,
 `scipy`, `matplotlib`, `openpyxl` (per llegir XLSX) i `xlrd` (per llegir XLS)
-(declarades a `pyproject.toml`).
+(declarades a `pyproject.toml`). La interfície gràfica, a més, requereix
+`customtkinter` i que el sistema disposi de Tk (a Linux, el paquet
+`python3-tk`).
 
 ```bash
 # Dins del directori del projecte
 pip install -e .
 # o, amb uv:
 uv pip install -e .
+# amb la interfície gràfica (instal·la customtkinter):
+pip install -e ".[gui]"
 # per desenvolupar (proves i linter):
 pip install -e ".[dev]"
 ```
@@ -57,6 +61,33 @@ peak_analyzer fit espectres.xlsx -o combinat.png --csv resum.csv --no-show
 peak_analyzer fit espectres.xls --sample 2 --window 80
 python -m peak_analyzer fit espectre.csv
 ```
+
+### Interfície gràfica
+
+El programa també té una interfície gràfica moderna amb CustomTkinter, que es
+llança amb:
+
+```bash
+peak_analyzer gui
+# o, per obrir-la amb un fitxer ja carregat:
+peak_analyzer gui --spectrum espectres.xlsx
+# o bé:
+python -m peak_analyzer gui
+```
+
+La finestra es divideix en una columna lateral i una àrea principal:
+
+- **Columna lateral**: botó «Obrir fitxer» (admet CSV, XLS i XLSX), llista de
+  mostres del fitxer amb caselles de selecció (totes marcades per defecte),
+  botó d'accent «Analitzar» i els botons «Desar CSV» i «Desar gràfic».
+- **Àrea principal**: el gràfic de l'espectre i l'ajust gaussià incrustat a la
+  mateixa finestra i, a sota, la taula resum amb `Pic (nm)`, `Alçada`, `FWHM` i
+  `R²` de cada mostra.
+
+La lectura i l'ajust s'executen en un fil a part, de manera que la finestra no
+es congela, i la barra de progrés i l'estat s'actualitzen en acabar. Els errors
+es mostren en un diàleg sense tancar l'aplicació. El gràfic s'adapta al tema
+fosc o clar de la finestra.
 
 ### Taula resum
 
@@ -292,12 +323,16 @@ peak_analyzer/
 │   ├── io.py           # lectura i validació de CSV, XLS i XLSX
 │   ├── fitting.py      # model gaussià i ajust
 │   ├── plot.py         # gràfic d'un o diversos espectres i ajustos
+│   ├── service.py      # lògica de negoci compartida per CLI i GUI
+│   ├── gui.py          # interfície gràfica (CustomTkinter)
 │   └── cli.py          # interfície de línia d'ordres
 └── tests/
     ├── data/
     │   ├── espectre.xls           # fitxer XLS petit per a les proves
     │   └── cvt29_mpa-peg.xlsx     # exemple real amb 9 mostres
-    └── test_peak_analyzer.py      # proves automatitzades
+    ├── test_peak_analyzer.py      # proves automatitzades
+    ├── test_service.py            # proves de la lògica de negoci
+    └── test_gui.py                # proves de la interfície gràfica
 ```
 
 ## Ús com a llibreria
