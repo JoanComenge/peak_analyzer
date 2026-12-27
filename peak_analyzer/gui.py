@@ -184,6 +184,12 @@ class PeakAnalyzerApp(ctk.CTk):
         self.progress.configure(progress_color=self._color("accent"))
         self.status_label.configure(text_color=muted)
 
+        # Les dues barres de desplaçament (mostres i taula) amb el mateix estil.
+        self.samples_frame._scrollbar.configure(
+            button_color=self._color("separator"),
+            button_hover_color=self._color("muted"),
+        )
+
         self._style_treeview()
 
     def _style_treeview(self) -> None:
@@ -290,7 +296,12 @@ class PeakAnalyzerApp(ctk.CTk):
         ).grid(row=2, column=0, padx=16, pady=(0, 6), sticky="w")
 
         self.samples_frame = ctk.CTkScrollableFrame(
-            self.sidebar, fg_color="transparent", corner_radius=0
+            self.sidebar,
+            fg_color="transparent",
+            corner_radius=0,
+            scrollbar_fg_color="transparent",
+            scrollbar_button_color=self._color("separator"),
+            scrollbar_button_hover_color=self._color("muted"),
         )
         self.samples_frame.grid(row=3, column=0, padx=8, pady=(0, 8), sticky="nsew")
         self.samples_frame.grid_columnconfigure(0, weight=1)
@@ -693,12 +704,18 @@ class PeakAnalyzerApp(ctk.CTk):
             width = 220 if header == "Mostra" else 110
             tree.column(column, width=width, minwidth=80, anchor=anchor, stretch=True)
 
-        scrollbar = ttk.Scrollbar(
-            self.summary_card, orient="vertical", command=tree.yview
+        scrollbar = ctk.CTkScrollbar(
+            self.summary_card,
+            orientation="vertical",
+            command=tree.yview,
+            width=16,
+            fg_color="transparent",
+            button_color=self._color("separator"),
+            button_hover_color=self._color("muted"),
         )
         tree.configure(yscrollcommand=scrollbar.set)
         tree.grid(row=0, column=0, sticky="nsew")
-        scrollbar.grid(row=0, column=1, sticky="ns")
+        scrollbar.grid(row=0, column=1, padx=(0, 4), pady=6, sticky="ns")
         self.summary_card.grid_columnconfigure(0, weight=1)
         self.summary_card.grid_rowconfigure(0, weight=1)
 
