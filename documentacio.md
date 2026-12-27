@@ -32,6 +32,46 @@ Si no es vol instal·lar el paquet, també es pot executar directament amb
 `python -m peak_analyzer` des de l'arrel del projecte (amb les dependències
 disponibles).
 
+### Instal·lació a Ubuntu
+
+```bash
+# Dependències del sistema (python3-tk és per a la interfície gràfica)
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip python3-tk
+
+# Baixar el codi i crear l'entorn virtual
+git clone https://github.com/JoanComenge/peak_analyzer.git
+cd peak_analyzer
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Instal·lar el paquet amb la interfície gràfica
+pip install -e ".[gui]"
+
+# Llançar la interfície gràfica
+peak_analyzer gui
+```
+
+### Accés directe al menú d'Ubuntu
+
+Per instal·lar-ho tot en un sol pas (dependències del sistema, entorn virtual i
+accés directe al menú d'aplicacions):
+
+```bash
+bash scripts/install_ubuntu.sh
+```
+
+L'script és idempotent i fa el següent:
+
+- instal·la `python3`, `python3-venv`, `python3-pip` i `python3-tk` amb `apt`;
+- crea l'entorn virtual `.venv` dins el directori del projecte i hi instal·la el
+  paquet amb la interfície gràfica (`.[gui]`);
+- crea el llançador `~/.local/bin/peak-analyzer` i l'entrada de menú
+  `~/.local/share/applications/peak-analyzer.desktop`.
+
+Després pots obrir **«Peak Analyzer»** des del menú d'aplicacions o executar
+`~/.local/bin/peak-analyzer` des del terminal.
+
 ## Exemple
 
 Resultat del gràfic combinat per a `tests/data/cvt29_mpa-peg.xlsx` (9 mostres),
@@ -316,6 +356,8 @@ peak_analyzer/
 │   ├── cvt11+15_func_7-10-25.png  # gràfic d'exemple
 │   └── cvt29_mpa-peg.png          # gràfic d'exemple amb els pics trobats
 ├── pyproject.toml
+├── scripts/
+│   └── install_ubuntu.sh        # instal·lador per a Ubuntu (apt + venv + menú)
 ├── exemples/                    # fitxers de mostra (CSV, XLS i XLSX)
 ├── peak_analyzer/
 │   ├── __init__.py
