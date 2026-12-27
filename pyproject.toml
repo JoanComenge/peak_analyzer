@@ -30,6 +30,9 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["peak_analyzer*"]
 
+[tool.setuptools.package-data]
+peak_analyzer = ["assets/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

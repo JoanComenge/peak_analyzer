@@ -40,6 +40,9 @@ exec "$VENV_DIR/bin/peak_analyzer" gui "\$@"
 EOF
 chmod +x "$BIN_DIR/peak-analyzer"
 
+# Icona del paquet instal·lat (la mateixa que fa servir la finestra).
+ICON_PATH="$("$VENV_DIR/bin/python" -c 'import os, peak_analyzer; print(os.path.join(os.path.dirname(peak_analyzer.__file__), "assets", "icon_full.png"))')"
+
 # Entrada .desktop al menú d'aplicacions (GNOME, KDE, etc.).
 cat > "$APPS_DIR/peak-analyzer.desktop" <<EOF
 [Desktop Entry]
@@ -50,7 +53,7 @@ Comment=Analitza espectres UV-visible ajustant una gaussiana al pic principal
 Exec="$VENV_DIR/bin/peak_analyzer" gui
 Terminal=false
 Categories=Science;Education;DataVisualization;
-Icon=applications-science
+Icon=$ICON_PATH
 EOF
 
 echo ""

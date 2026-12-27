@@ -12,10 +12,11 @@ superior amb el títol i un únic color d'accent blau.
 
 from __future__ import annotations
 
+import sys
 import threading
 import tkinter.font as tkfont
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import PhotoImage, TclError, filedialog, messagebox, ttk
 from typing import Any
 
 import customtkinter as ctk
@@ -30,6 +31,7 @@ from matplotlib.figure import Figure
 from .fitting import gaussian
 from .service import AnalysisError, AnalysisRow, analyze_file, export_summary_csv
 
+_ASSETS_DIR = Path(__file__).parent / "assets"
 # Amplada de la columna lateral, en píxels.
 _SIDEBAR_WIDTH = 260
 # Extensions admeses pel selector de fitxers.
@@ -102,6 +104,23 @@ def _corner() -> int:
     return 12
 
 
+def _apply_window_icon(window: ctk.CTk) -> PhotoImage | None:
+    """Posa la icona de l'aplicació a la finestra.
+
+    Retorna la imatge de Tk (cal conservar-la mentre la finestra existeixi) o
+    ``None`` si no s'ha pogut aplicar. Mai no interromp l'arrencada.
+    """
+    try:
+        if sys.platform == "win32":
+            window.iconbitmap(str(_ASSETS_DIR / "icon.ico"))
+            return None
+        photo = PhotoImage(file=str(_ASSETS_DIR / "icon_full.png"))
+        window.iconphoto(True, photo)
+        return photo
+    except (TclError, OSError):
+        return None
+
+
 class PeakAnalyzerApp(ctk.CTk):
     """Finestra principal de l'aplicació."""
 
@@ -112,6 +131,7 @@ class PeakAnalyzerApp(ctk.CTk):
         self.title("PEAK_ANALYZER — Analitzador d'espectres UV-visible")
         self.geometry("1180x760")
         self.minsize(1000, 640)
+        self._icon_photo = _apply_window_icon(self)
 
         self._font_family = _resolve_font_family(self)
         self._current_path: Path | None = None

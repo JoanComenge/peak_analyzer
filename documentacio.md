@@ -72,6 +72,49 @@ L'script és idempotent i fa el següent:
 Després pots obrir **«Peak Analyzer»** des del menú d'aplicacions o executar
 `~/.local/bin/peak-analyzer` des del terminal.
 
+### Instal·lació a Windows
+
+L'instal·lador de Windows és un fitxer `PeakAnalyzer-Setup-<versió>.exe` que
+inclou Python i totes les dependències de la interfície gràfica. No cal instal·lar
+res més ni ser administrador.
+
+1. Descarrega l'instal·lador de la pàgina de **Releases** del projecte a GitHub
+   (o de l'execució més recent de la pestanya **Actions**, workflow «Instal·lador
+   de Windows»).
+2. Executa el fitxer. Com que l'instal·lador no està signat digitalment,
+   Windows pot mostrar «Windows ha protegit el vostre PC». Fes clic a **Més
+   informació** i després a **Executar igualment**.
+3. Segueix l'assistent. Pots triar l'idioma (català o anglès) i desmarcar
+   **«Crea una icona a l'escriptori»** si no la vols.
+4. Obre **Peak Analyzer** des del menú Inici o des de l'escriptori.
+
+L'aplicació s'instal·la a `%LOCALAPPDATA%\Programs\Peak Analyzer`. Per
+desinstal·lar-la, ves a **Configuració → Aplicacions**, selecciona **Peak
+Analyzer** i fes clic a **Desinstal·la**.
+
+L'instal·lador només conté la **interfície gràfica**. La línia d'ordres
+(`peak_analyzer fit ...`) es pot fer servir instal·lant el codi amb `pip`, tal com
+s'indica a l'apartat d'instal·lació general.
+
+L'instal·lador es genera automàticament amb GitHub Actions
+(`.github/workflows/windows-installer.yml`) quan es crea una etiqueta de versió
+(`v*`, per exemple `v0.1.0`), o bé manualment des de la pestanya **Actions**.
+
+### Icona
+
+L'aplicació fa servir una icona pròpia, guardada a `peak_analyzer/assets/`:
+
+- `icon.ico`: icona de Windows (mides 16, 32, 48, 64, 128 i 256 px). És la que
+  veu l'instal·lador, els accessos directes i la finestra a Windows.
+- `icon_full.png`: versió de 512 px amb el text «PEAK ANALYZER». S'usa a la
+  finestra i a l'entrada del menú d'Ubuntu.
+- `icon_small.png`: versió de 512 px només amb la gràfica, sense text. Es fa
+  servir per a les mides petites de `icon.ico`, on el text no es llegiria.
+- `icon_original.jpg`: imatge original, per referència.
+
+Els fitxers de la icona formen part del paquet instal·lat (`pyproject.toml`,
+`[tool.setuptools.package-data]`).
+
 ## Exemple
 
 Resultat del gràfic combinat per a `tests/data/cvt29_mpa-peg.xlsx` (9 mostres),
@@ -348,7 +391,8 @@ resta; el programa retorna un codi de sortida diferent de zero.
 peak_analyzer/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml               # CI: ruff + pytest
+│       ├── ci.yml                 # CI: ruff + pytest
+│       └── windows-installer.yml  # genera l'instal·lador de Windows
 ├── AGENTS.md
 ├── documentacio.md
 ├── docs/
@@ -356,6 +400,9 @@ peak_analyzer/
 │   ├── cvt11+15_func_7-10-25.png  # gràfic d'exemple
 │   └── cvt29_mpa-peg.png          # gràfic d'exemple amb els pics trobats
 ├── pyproject.toml
+├── installer/
+│   ├── launcher.py                # punt d'entrada de l'executable de Windows
+│   └── peak_analyzer.iss          # script d'Inno Setup (instal·lador de Windows)
 ├── scripts/
 │   └── install_ubuntu.sh        # instal·lador per a Ubuntu (apt + venv + menú)
 ├── exemples/                    # fitxers de mostra (CSV, XLS i XLSX)
@@ -367,7 +414,8 @@ peak_analyzer/
 │   ├── plot.py         # gràfic d'un o diversos espectres i ajustos
 │   ├── service.py      # lògica de negoci compartida per CLI i GUI
 │   ├── gui.py          # interfície gràfica (CustomTkinter)
-│   └── cli.py          # interfície de línia d'ordres
+│   ├── cli.py          # interfície de línia d'ordres
+│   └── assets/         # icona de l'aplicació (veure «Icona»)
 └── tests/
     ├── data/
     │   ├── espectre.xls           # fitxer XLS petit per a les proves

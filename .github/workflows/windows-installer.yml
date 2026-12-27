@@ -1,0 +1,58 @@
+name: Instal·lador de Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instal·lar dependències
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[gui]" pyinstaller
+
+      - name: Compilar l'executable amb PyInstaller
+        run: >
+          pyinstaller --noconfirm --windowed --name PeakAnalyzer
+          --icon peak_analyzer/assets/icon.ico
+          --add-data "peak_analyzer/assets;peak_analyzer/assets"
+          --collect-all customtkinter
+          installer/launcher.py
+
+      - name: Obtenir la versió del projecte
+        id: version
+        shell: pwsh
+        run: python -c "import tomllib, pathlib; v = tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']; print(f'version={v}')" >> $env:GITHUB_OUTPUT
+
+      - name: Instal·lar Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Compilar l'instal·lador
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.version.outputs.version }}" installer\peak_analyzer.iss'
+
+      - name: Pujar l'instal·lador com a artefacte
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeakAnalyzer-Setup
+          path: installer/output/*.exe
+
+      - name: Publicar a la release (només en etiquetes)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/output/*.exe
